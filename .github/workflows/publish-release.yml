@@ -12,15 +12,15 @@ permissions:
   contents: write
 
 concurrency:
-  group: publish-release-7.0.41
+  group: publish-release-7.1.0
   cancel-in-progress: false
 
 env:
-  RELEASE_VERSION: '7.0.41'
+  RELEASE_VERSION: '7.1.0'
 
 jobs:
   publish:
-    name: Build and publish 7.0.41
+    name: Build and publish 7.1.0
     if: github.repository == 'Mil1n/SAM'
     runs-on: windows-2022
 
@@ -52,6 +52,10 @@ jobs:
           /p:InformationalVersion=${{ env.RELEASE_VERSION }}
           /p:RepositoryUrl=https://github.com/Mil1n/SAM
 
+      - name: Test Release x86 without Steam
+        shell: pwsh
+        run: .\SAM.Tests\bin\x86\Release\net48\SAM.Tests.exe
+
       - name: Package portable build
         shell: pwsh
         run: |
@@ -66,6 +70,8 @@ jobs:
           $releaseFiles = @(
               'upload\SAM.Picker.exe'
               'upload\SAM.Game.exe'
+              'upload\SAM.Picker.exe.config'
+              'upload\SAM.Game.exe.config'
               'upload\SAM.API.dll'
               'LICENSE.txt'
           )
@@ -87,23 +93,24 @@ jobs:
           $hash = (Get-FileHash -LiteralPath $archivePath -Algorithm SHA256).Hash.ToLowerInvariant()
           $releaseNotesPath = Join-Path $env:RUNNER_TEMP 'release-notes.md'
           $releaseNotes = @'
-          ## 🏆 Steam Achievement Manager 7.0.41 — Mil1n Build
+          ## 🏆 Steam Achievement Manager 7.1.0 — Mil1n Build
 
-          A ready-to-run portable Windows build compiled automatically from the current [`Mil1n/SAM:main`](https://github.com/Mil1n/SAM/tree/main) source at commit [`{COMMIT_SHORT}`](https://github.com/Mil1n/SAM/commit/{COMMIT}).
+          GitHub Actions built this portable Windows package from [`{COMMIT_SHORT}`](https://github.com/Mil1n/SAM/commit/{COMMIT}).
 
-          The source baseline is [`gibbed/SteamAchievementManager` 7.0.41](https://github.com/gibbed/SteamAchievementManager/releases/tag/7.0.41), upstream commit [`de8b710`](https://github.com/gibbed/SteamAchievementManager/commit/de8b71048a0cee3c3e97cd8535e0f55ca86513e4). This archive was not copied from the upstream release: its executables were rebuilt by GitHub Actions from this repository.
+          This is a modified version of [`gibbed/SteamAchievementManager` 7.0.41](https://github.com/gibbed/SteamAchievementManager/releases/tag/7.0.41), upstream commit [`de8b710`](https://github.com/gibbed/SteamAchievementManager/commit/de8b71048a0cee3c3e97cd8535e0f55ca86513e4). The 7.1 update adds English and Russian interfaces, local library discovery, change previews and verification after saving.
 
           ### 📦 Included files
 
           - `SAM.Picker.exe` — game selection and launcher
           - `SAM.Game.exe` — achievement and statistics manager
           - `SAM.API.dll` — Steam API integration
+          - `*.exe.config` — .NET Framework runtime settings
           - `LICENSE.txt` — zlib license
           - `git-log.txt` — source history for this build
 
           ### 🚀 How to run
 
-          1. Download `SteamAchievementManager-7.0.41.zip`.
+          1. Download `SteamAchievementManager-7.1.0.zip`.
           2. Extract every file into the same folder outside the Steam installation directory.
           3. Start Steam and sign in to your account.
           4. Launch `SAM.Picker.exe`.

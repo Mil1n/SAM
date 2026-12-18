@@ -1,4 +1,4 @@
-version: 7.0.{build}
+version: 7.1.{build}
 
 branches:
   only:
@@ -44,9 +44,10 @@ before_build:
   - nuget restore
   
 after_build:
+  - SAM.Tests\bin\x86\Release\net48\SAM.Tests.exe
   - set TZ=GMT
   - git log . > git-log.txt
-  - 7z a -r -tzip -mx=9 -x!*/LICENSE.txt SteamAchievementManager-%APPVEYOR_BUILD_VERSION%.zip ./LICENSE.txt ./git-log.txt ./upload/*.exe ./upload/*.dll
+  - 7z a -r -tzip -mx=9 -x!*/LICENSE.txt SteamAchievementManager-%APPVEYOR_BUILD_VERSION%.zip ./LICENSE.txt ./git-log.txt ./upload/*.exe ./upload/*.exe.config ./upload/*.dll
 
 artifacts:
   - path: '*-*.zip'
