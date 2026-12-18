@@ -1,185 +1,163 @@
-<p align="center">
-  <img src="SAM.Picker/SAM.ico" width="96" height="96" alt="Steam Achievement Manager icon">
-</p>
-
-<h1 align="center">🏆 Steam Achievement Manager</h1>
+<h1 align="center">
+  <img src="docs/images/sam.svg" width="100%" alt="Steam Achievement Manager">
+</h1>
 
 <p align="center">
-  <strong>A lightweight Windows utility for viewing and managing Steam achievements and statistics.</strong>
+  <strong>Browse your Steam library, track achievements and review every edit before you save.</strong>
 </p>
 
 <p align="center">
-  <a href="https://github.com/Mil1n/SAM/releases/latest"><img src="https://img.shields.io/github/v/release/Mil1n/SAM?style=for-the-badge&label=latest%20release&color=1b8cff" alt="Latest release"></a>
-  <img src="https://img.shields.io/badge/Windows-desktop-0078D6?style=for-the-badge&logo=windows11&logoColor=white" alt="Windows desktop">
-  <img src="https://img.shields.io/badge/.NET_Framework-4.8-512BD4?style=for-the-badge&logo=dotnet&logoColor=white" alt=".NET Framework 4.8">
-  <img src="https://img.shields.io/badge/architecture-x86-f39c12?style=for-the-badge" alt="x86 architecture">
-  <a href="LICENSE.txt"><img src="https://img.shields.io/badge/license-zlib-2ea44f?style=for-the-badge" alt="zlib license"></a>
+  <a href="README.ru.md"><strong>По-русски</strong></a> &nbsp;·&nbsp;
+  <a href="https://github.com/Mil1n/SAM/releases">Windows releases</a> &nbsp;·&nbsp;
+  <a href="#quick-start">Quick start</a> &nbsp;·&nbsp;
+  <a href="#build">Build</a> &nbsp;·&nbsp;
+  <a href="#help">Help</a>
 </p>
 
----
+<p align="center">
+  <samp>Windows x86 &nbsp; / &nbsp; .NET Framework 4.8 &nbsp; / &nbsp; English + Русский &nbsp; / &nbsp; zlib</samp>
+</p>
 
-## 👋 About
+| Library · Dark theme | Achievements · Light theme |
+| :--- | :--- |
+| [![Eight game cards with installed badges and favorite stars](docs/images/library-en.png)](docs/images/library-en.png) | [![Blue Horizon with two of four achievements unlocked and one pending unlock](docs/images/editor-en.png)](docs/images/editor-en.png) |
 
-**Steam Achievement Manager (SAM)** is a portable desktop application that communicates with the locally running Steam client. It can browse games, display achievement metadata, update supported achievements, and edit compatible statistics.
+<p align="center"><em>SAM 7.1 with sample data. Select either screenshot to enlarge it.</em></p>
 
-This repository is an independently maintained copy based on the open-source [Steam Achievement Manager by Rick Gibbed](https://github.com/gibbed/SteamAchievementManager). It is not affiliated with or endorsed by Valve Corporation.
+> [!NOTE]
+> **7.1.0 preview** · This branch includes the new interface. Check the version on the [Releases page](https://github.com/Mil1n/SAM/releases) or [build this revision](#build). Offline tests cover both windows. Live Steam integration on Windows still needs verification.
 
-> [!CAUTION]
-> SAM writes achievement and statistic data to the Steam account currently signed in on your computer. Changes may appear on your profile and may not always be reversible, especially for protected or increment-only values. Review every change before committing it. Some games, services, communities, or competitive systems may prohibit external modification of achievements or statistics. Use the application only with games you own and entirely at your own risk.
+## Quick start
 
-## ✨ Features
+1. **Get the app.** Download the Windows ZIP from a release or build the solution. Extract the entire package into its own folder outside the Steam installation. Keep the two executables, both configuration files and `SAM.API.dll` together.
+2. **Check the account.** Start the Steam desktop client and sign in. Launch **`SAM.Picker.exe`**. SAM uses the current Steam session without asking for your password.
+3. **Choose a game.** Search by title, click a card, or type the numeric AppID and press **Enter**. In a Steam store URL such as `/app/440/`, the AppID is `440`.
+4. **Explore.** Star a game to keep it in Favorites. Use the theme and language buttons in the library before opening a game. Steam supplies the language of achievement descriptions.
 
-- 🎮 Browse games detected through the running Steam client.
-- 🔎 Search the library and filter games, demos, mods, or miscellaneous entries.
-- ➕ Open a title directly by entering its Steam App ID.
-- 🏅 View achievement names, descriptions, icons, states, and unlock times.
-- 🔓 Lock, unlock, or invert individual and multiple achievements.
-- 📊 View and edit supported integer and floating-point statistics.
-- 🛡️ Detect protected achievements and statistics that cannot be edited.
-- 🔄 Refresh data from Steam before applying changes.
-- 💾 Commit staged achievement and statistic changes through Steam User Stats.
-- ♻️ Reset supported statistics, with an option to reset achievements as well.
-- 📦 Run as a portable application—no installer is required.
+> [!WARNING]
+> Changes affect the signed-in Steam account. Some edits are irreversible and some games prohibit external changes. Check the rules for your game. **Reset stats** is a separate operation that can reset all statistics and optionally all achievements.
 
-## 🧰 Requirements
+## How edits work
 
-| Requirement | Details |
-| --- | --- |
-| Operating system | Windows desktop; a currently supported Windows release is recommended |
-| Runtime | [.NET Framework 4.8](https://dotnet.microsoft.com/download/dotnet-framework/net48) |
-| Architecture | x86 process support, including on 64-bit Windows |
-| Steam | Desktop client installed, running, and signed in |
-| Network | Required for the game list, artwork, and other metadata |
+**1 · Stage** &nbsp; Select an achievement or use **Visible items** to change the filtered list. Protected achievements are skipped. The progress bar shows the last state read from Steam.
 
-> [!IMPORTANT]
-> Extract SAM to its own folder. The application intentionally refuses to run from inside the Steam installation directory.
+**2 · Review** &nbsp; Search by name, description or internal ID. Filters preserve your draft. Select **Edited** to see staged achievements or **Review changes** to see all edits across both tabs, including hidden rows.
 
-## 📦 Download
+**3 · Verify** &nbsp; Choose **Apply to Steam** to send the draft. SAM waits for Steam to respond, then reads the changed values back and compares them with the draft.
 
-Ready-to-run Windows binaries built from this repository are available on the Releases page:
+<details>
+<summary><strong>Example · One achievement and one statistic</strong></summary>
 
-### [⬇️ Download the latest release](https://github.com/Mil1n/SAM/releases/latest)
+In the screenshots, two of four achievements are already unlocked. Selecting **Open water** [stages an unlock](docs/images/editor-en.png). Changing **Voyages** from 5 to 6 on the Statistics tab adds a second entry. Both appear in the same review, even if a search hides the achievement.
 
-Download the release archive, extract every file to the same folder, and keep the executables and `SAM.API.dll` together.
+<p align="center"><img src="docs/images/review-en.png" width="660" alt="Review showing the pending Open water unlock and the Voyages change from 5 to 6"></p>
 
-Release archives are compiled automatically from this repository by GitHub Actions. The executables are not digitally signed, so Windows SmartScreen may show an **Unknown publisher** warning. Verify the SHA-256 checksum published in the release notes before running them.
+**Discard** clears the local draft. It cannot reverse a change Steam already accepted.
 
-For development or auditing, clone this repository and build the solution from source using the instructions below.
+</details>
 
-## 🚀 Quick start
+<details>
+<summary><strong>Statistic limits and protected values</strong></summary>
 
-1. Install and start the Steam desktop client.
-2. Sign in to the Steam account you intend to use.
-3. Extract the SAM release outside the Steam installation directory.
-4. Launch **`SAM.Picker.exe`**.
-5. Search for a game or enter its App ID manually.
-6. Select the game to open its achievement and statistic manager.
-7. Stage only the changes you understand, then select **Commit Changes**.
-8. Refresh the view and confirm that Steam accepted the update.
+Enable editing on the **Statistics** tab and edit the **Value** column. Use your Windows decimal separator. The editor checks the game's declared range, maximum change and increase-only rules. Protected and trusted-server values stay read-only. Steam may apply additional restrictions.
 
-Statistic editing is disabled until you explicitly acknowledge the warning shown in the **Statistics** tab. Protected or game-controlled values may still be unavailable.
+</details>
 
-## 🧭 How it works
+### Keyboard shortcuts
 
-```mermaid
-flowchart LR
-    Picker["🎮 SAM.Picker<br/>Find and select a game"]
-    Game["🏅 SAM.Game<br/>Review and stage changes"]
-    API["🔌 SAM.API<br/>Steam interface wrappers"]
-    Steam["☁️ Local Steam client<br/>Achievements and statistics"]
+| Key | In the library | In the game window |
+| --- | --- | --- |
+| <kbd>Ctrl</kbd> + <kbd>F</kbd> | Search by title or AppID | Search achievements |
+| <kbd>↑</kbd> <kbd>↓</kbd> <kbd>←</kbd> <kbd>→</kbd> | Move between cards | Move between rows |
+| <kbd>Space</kbd> | Toggle a favorite | Toggle an achievement |
+| <kbd>Esc</kbd> | Clear the search | Clear the search or cancel a cell edit |
+| <kbd>Ctrl</kbd> + <kbd>S</kbd> | — | Open the review dialog |
+| <kbd>F5</kbd> | Reload the library | Request fresh Steam data |
 
-    Picker -->|App ID| Game
-    Picker --> API
-    Game --> API
-    API <--> Steam
+## Help
+
+<details>
+<summary><strong>How do I verify a download?</strong></summary>
+
+The executables are unsigned. If the release notes include a SHA-256 checksum, compare it with the ZIP before running SAM. In PowerShell, substitute the name of the archive you downloaded.
+
+```powershell
+Get-FileHash .\SteamAchievementManager-7.1.0.zip -Algorithm SHA256
 ```
 
-`SAM.Picker` discovers and launches a game-specific manager. `SAM.Game` loads that title's schema and current user statistics. `SAM.API` provides the x86 bindings used to communicate with the local Steam client.
+</details>
 
-## 🏗️ Build from source
+<details>
+<summary><strong>A game is missing or the catalog is unavailable</strong></summary>
 
-### Prerequisites
+Check **Game types** and clear the search. SAM combines the [public catalog](https://gib.me/sam/games.xml) with local library manifests, known game schemas, favorites and the last cached catalog. Steam checks ownership of each candidate. When the catalog is unavailable the list can be incomplete. Enter the AppID directly to open the game.
 
-- Visual Studio 2019 or newer with the **.NET desktop development** workload, or equivalent MSBuild tools.
-- .NET Framework 4.8 Developer Pack.
-- NuGet command-line client when using the commands below.
+If the editor cannot load the game schema, try launching the game through Steam once, close it and refresh SAM.
 
-### Command line
+</details>
 
-Run these commands from a Visual Studio Developer PowerShell prompt:
+<details>
+<summary><strong>Steam timed out or returned different values</strong></summary>
+
+Some changes may already have reached Steam. Review the draft, take note of any edits you want to keep, then refresh and compare the current state before retrying. Refreshing can discard the draft. Avoid using **Reset stats** to troubleshoot a failed save.
+
+</details>
+
+<details>
+<summary><strong>Where are settings and images stored?</strong></summary>
+
+SAM stores the language, theme, favorite AppIDs, public catalog and cached artwork under `%LOCALAPPDATA%\Mil1n\SAM`. With both windows closed, removing the `artwork` subfolder clears downloaded images. Removing the whole SAM folder also clears preferences and favorites. Steam stores account data separately.
+
+</details>
+
+## Build
+
+Use Visual Studio 2022 with **.NET desktop development**, the [.NET Framework 4.8 Developer Pack](https://dotnet.microsoft.com/download/dotnet-framework/net48) and NuGet CLI. Open Developer PowerShell in the repository root.
 
 ```powershell
 nuget restore SAM.sln
 msbuild SAM.sln /m /p:Configuration=Release /p:Platform=x86
+.\upload\SAM.Picker.exe
 ```
 
-Release binaries are written to the `upload/` directory. Keep these files together when distributing or running the application:
+The solution targets x86 for the native Steam client bindings. It also runs on 64-bit Windows with x86 support. Release builds go to `upload\`. Include [LICENSE.txt](LICENSE.txt) when distributing a build.
 
-```text
-SAM.Picker.exe
-SAM.Game.exe
-SAM.API.dll
+<details>
+<summary><strong>Run the tests without Steam</strong></summary>
+
+```powershell
+# 13 offline checks
+.\SAM.Tests\bin\x86\Release\net48\SAM.Tests.exe
+
+# The same checks plus two window tests in a graphical session
+.\SAM.Tests\bin\x86\Release\net48\SAM.Tests.exe --ui
 ```
 
-### Visual Studio
+The tests use temporary settings and simulated Steam responses. They cover schema parsing, filters, statistic rules, failed saves, callback matching and read-back verification.
 
-1. Open `SAM.sln`.
-2. Select the **Release** configuration.
-3. Select the **x86** platform.
-4. Build the solution.
+</details>
 
-## 🧩 Project structure
+<details>
+<summary><strong>Find your way around the code</strong></summary>
 
-| Path | Responsibility |
+| Directory | Responsibility |
 | --- | --- |
-| `SAM.API/` | Native Steam client bindings, callbacks, interfaces, and wrappers |
-| `SAM.Picker/` | Game browser, filtering, artwork downloads, and manager launcher |
-| `SAM.Game/` | Achievement viewer, statistic editor, schema parsing, and commit UI |
-| `SAM.sln` | Visual Studio solution containing all three projects |
-| `.appveyor.yml` | Upstream Windows build and packaging configuration |
+| [SAM.Picker](SAM.Picker/) | Library discovery, search, favorites and game launch |
+| [SAM.Game](SAM.Game/) | Achievement and statistic models, schema parsing, review and saving |
+| [SAM.API](SAM.API/) | Steam client bindings and callbacks |
+| [SAM.Shared](SAM.Shared/) | Shared controls, preferences, downloads and artwork |
+| [SAM.Tests](SAM.Tests/) | Offline tests and simulated window sessions |
 
-## 🗺️ Roadmap ideas
+</details>
 
-These are improvement ideas, not implemented features:
+## Contributing
 
-- [ ] 🧾 Add a pre-commit diff, automatic JSON snapshot, and guarded restore workflow.
-- [ ] 🛡️ Enforce schema limits such as minimum, maximum, maximum change, increment-only, and trusted-server flags.
-- [ ] 🧠 Keep pending changes in a dedicated model so filtering, refreshing, or rebuilding the UI cannot lose them.
-- [ ] 🌐 Replace legacy downloads with `HttpClient`, cancellation, timeouts, retries, safe UI-thread progress, and a local cache.
-- [ ] 🗃️ Remove the single game-list dependency by combining cached metadata with local Steam library discovery.
-- [ ] 🔌 Harden Steam callbacks and native wrappers with guaranteed cleanup and clearer interface-compatibility errors.
-- [ ] 🧪 Add automated tests for KeyValue parsing, schema mapping, filters, callbacks, and statistic rules.
-- [x] ⚙️ Add GitHub Actions builds for `main`, x86 release artifacts, and SHA-256 checksums.
-- [ ] 🩺 Add structured diagnostic logging and a privacy-safe **Copy diagnostics** report.
-- [ ] 💎 Surface hidden achievements, global rarity, progress, and additional sorting options.
-- [ ] 🎨 Add localization, accessibility improvements, high-DPI support, keyboard navigation, and system-aware theming.
-- [ ] 🚀 Evaluate a modern .NET migration without breaking the required Steam x86 integration.
-- [ ] 🔄 Automate upstream synchronization and surface conflicts early.
+[Report an issue](https://github.com/Mil1n/SAM/issues) with your Windows version, SAM version, AppID, steps to reproduce and the exact message. Keep credentials, account identifiers and session tokens private. For a pull request, run the Release x86 tests and leave generated outputs out of the commit.
 
-## 🤝 Contributing
+Potential next steps include snapshots for reversible edits, screen-reader support, per-monitor scaling and achievement rarity.
 
-Contributions are welcome. To keep changes easy to review:
+## Credits and license
 
-1. Open an issue describing the problem or proposed improvement.
-2. Keep each pull request focused on one topic.
-3. Build and test using **Release | x86**.
-4. Do not commit `bin/`, `obj/`, `upload/`, or private account data.
-5. Preserve existing copyright and license notices.
+This fork modifies [Steam Achievement Manager 7.0.41](https://github.com/gibbed/SteamAchievementManager/tree/de8b71048a0cee3c3e97cd8535e0f55ca86513e4) by Rick Gibbed and [contributors](https://github.com/gibbed/SteamAchievementManager/graphs/contributors), including Pavel Djundik and Laurent B. Original interface assets include [Fugue Icons](https://p.yusukekamiyamane.com/).
 
-When reporting a bug, include the Windows version, Steam client state, affected App ID, reproduction steps, and the exact error message. Never post Steam credentials, session tokens, or other account secrets.
-
-## 🙏 Credits
-
-- **Rick Gibbed** and the [original project contributors](https://github.com/gibbed/SteamAchievementManager/graphs/contributors) for Steam Achievement Manager.
-- **Pavel Djundik**, Laurent B, and other contributors whose work appears in the project history.
-- The [Fugue Icons](https://p.yusukekamiyamane.com/) project for most interface icons.
-
-## 📜 License
-
-The source code is distributed under the permissive [zlib License](LICENSE.txt). Modified versions must be clearly identified and must retain the applicable license notices. This repository's alterations are recorded in its Git history and do not claim authorship of the original software.
-
----
-
-<p align="center">
-  <strong>Use responsibly. Understand every change before you commit it. 🎯</strong>
-</p>
+Distributed under the [zlib license](LICENSE.txt). Preserve the original notices and identify modified versions. This project is independent of Valve Corporation.

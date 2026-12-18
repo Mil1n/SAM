@@ -1,0 +1,70 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="270" viewBox="0 0 1280 270" role="img" aria-labelledby="title">
+  <title id="title">Steam Achievement Manager</title>
+  <defs>
+    <linearGradient id="sky" x2="1" y2="0.35">
+      <stop stop-color="#0e1420"/>
+      <stop offset=".46" stop-color="#111e32"/>
+      <stop offset="1" stop-color="#1b4559"/>
+    </linearGradient>
+    <radialGradient id="glow">
+      <stop stop-color="#81f6c1" stop-opacity=".85"/>
+      <stop offset="1" stop-color="#50ccb8" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="cup" x2=".28" y2="1">
+      <stop stop-color="#f0ffda"/>
+      <stop offset=".55" stop-color="#73f5cf"/>
+      <stop offset="1" stop-color="#28b6ae"/>
+    </linearGradient>
+    <linearGradient id="fade">
+      <stop stop-color="#0f1827"/>
+      <stop offset=".4" stop-color="#0f1827" stop-opacity=".98"/>
+      <stop offset=".74" stop-color="#0f1827" stop-opacity="0"/>
+    </linearGradient>
+    <clipPath id="frame"><rect width="1280" height="270" rx="22"/></clipPath>
+    <path id="star" d="M0-10Q1-1 9 0Q1 1 0 10Q-1 1-9 0Q-1-1 0-10"/>
+  </defs>
+  <g clip-path="url(#frame)">
+    <path fill="url(#sky)" d="M0 0h1280v270H0z"/>
+    <ellipse cx="1040" cy="150" rx="360" ry="206" fill="url(#glow)"/>
+    <g fill="#e1fff6">
+      <circle cx="610" cy="53" r="2"/><circle cx="740" cy="72" r="1.5"/>
+      <circle cx="763" cy="30" r="1"/><circle cx="910" cy="31" r="2"/>
+      <circle cx="877" cy="60" r="1.5"/><circle cx="1156" cy="31" r="2"/>
+      <circle cx="1243" cy="43" r="1"/><circle cx="1195" cy="113" r="2"/>
+      <circle cx="708" cy="141" r="2"/><circle cx="838" cy="114" r="2"/>
+      <use href="#star" x="805" y="52"/><use href="#star" x="1220" y="82"/>
+      <use href="#star" x="932" y="122"/><use href="#star" x="1114" y="42"/>
+    </g>
+    <g stroke="#c7fff0" stroke-opacity=".16" fill="none">
+      <circle cx="1035" cy="120" r="99"/><circle cx="1035" cy="120" r="125"/>
+      <circle cx="1035" cy="120" r="151"/>
+    </g>
+    <path fill="#26556a" d="M480 270l188-130 79 42 100-70 109 55 88-56 109 67 110-82 60 41v134z"/>
+    <path fill="#1e3c56" d="M560 270l116-96 71 41 114-73 63 56 48-37 79 59 92-61 30 18 115-61v154z"/>
+    <path fill="#192d47" d="M490 270l101-90 111 49 67-35 93 47 87-49 61 48 53-19 57-45 82 35 85-36v95z"/>
+    <path fill="#101a2c" d="M425 270l230-51 124 25 64-15 45 4 54-45 31-3 23-19h79l25 24 48 15 65 47 70-12v30z"/>
+    <path fill="#25495b" d="M996 166h79l-31 13-27 4-24 23 10-25-41 24z"/>
+    <path fill="none" stroke="#78eecb" stroke-width="2.5" stroke-dasharray="3 8" stroke-linecap="round"
+          d="M652 266c61-7 94-12 157-43 60-29 85-6 129-27l45-24"/>
+    <g fill="#a2ffe4" stroke="#183444" stroke-width="3">
+      <circle cx="778" cy="237" r="6"/><circle cx="886" cy="206" r="6"/>
+    </g>
+    <g transform="translate(1035 61)">
+      <path d="M-31 13h-30c0 26 13 40 37 40M31 13h30c0 26-13 40-37 40" fill="none" stroke="#8ff9d7" stroke-width="8" stroke-linejoin="round"/>
+      <path fill="url(#cup)" d="M-40 0h80v20c0 31-15 44-33 48v10c0 9 5 12 16 15v5h-46v-5c11-3 16-6 16-15V68c-18-4-33-17-33-48z"/>
+      <rect x="-44" y="-3" width="88" height="8" rx="4" fill="#ecffe9"/>
+      <rect x="-32" y="94" width="64" height="10" rx="4" fill="#93fbdc"/>
+      <path fill="#14685f" d="M0 13l6 12 14 2-10 10 2 14-12-7-12 7 2-14-10-10 14-2z"/>
+    </g>
+    <g fill="#ffe59e">
+      <use href="#star" transform="translate(939 66) scale(1.3)"/>
+      <use href="#star" transform="translate(1130 106) scale(1.2)"/>
+      <use href="#star" x="716" y="39"/>
+    </g>
+    <path fill="url(#fade)" d="M0 0h1280v270H0z"/>
+    <g font-family="Segoe UI,Arial,Helvetica,sans-serif" font-weight="700" font-size="66" letter-spacing="-2">
+      <text x="66" y="119" fill="#f3f7ff">Steam Achievement</text>
+      <text x="66" y="194" fill="#76f1cd">Manager</text>
+    </g>
+  </g>
+</svg>
