@@ -22,897 +22,272 @@
 
 using System;
 using System.Collections.Generic;
-using System.ComponentModel;
-using System.Drawing;
-using System.Globalization;
-using System.IO;
 using System.Linq;
-using System.Net;
 using System.Windows.Forms;
-using static SAM.Game.InvariantShorthand;
-using APITypes = SAM.API.Types;
+using SAM.API.Types;
+using SAM.Game.Stats;
+using static SAM.Shared.Preferences;
+using static SAM.Shared.Ui;
 
 namespace SAM.Game
 {
     internal partial class Manager : Form
     {
-        private readonly long _GameId;
-        private readonly API.Client _SteamClient;
+        private readonly IGame _game;
+        private readonly SteamRequest _request;
+        private GameData _data = new();
+        private List<AchievementInfo> _visible = new();
+        private AchievementFilter _filter;
+        private bool _ready;
+        private bool _verifying;
+        private bool _showStats;
+        private int _unlocked;
+        private string _message = "";
+        private bool _error;
 
-        private readonly WebClient _IconDownloader = new();
-
-        private readonly List<Stats.AchievementInfo> _IconQueue = new();
-        private readonly List<Stats.StatDefinition> _StatDefinitions = new();
-
-        private readonly List<Stats.AchievementDefinition> _AchievementDefinitions = new();
-
-        private readonly BindingList<Stats.StatInfo> _Statistics = new();
-
-        private readonly API.Callbacks.UserStatsReceived _UserStatsReceivedCallback;
-
-        //private API.Callback<APITypes.UserStatsStored> UserStatsStoredCallback;
-
-        public Manager(long gameId, API.Client client)
+        public Manager(IGame game)
         {
-            this.InitializeComponent();
-
-            this._MainTabControl.SelectedTab = this._AchievementsTabPage;
-            //this.statisticsList.Enabled = this.checkBox1.Checked;
-
-            this._AchievementImageList.Images.Add("Blank", new Bitmap(64, 64));
-
-            this._StatisticsDataGridView.AutoGenerateColumns = false;
-
-            this._StatisticsDataGridView.Columns.Add("name", "Name");
-            this._StatisticsDataGridView.Columns[0].ReadOnly = true;
-            this._StatisticsDataGridView.Columns[0].Width = 200;
-            this._StatisticsDataGridView.Columns[0].DataPropertyName = "DisplayName";
-
-            this._StatisticsDataGridView.Columns.Add("value", "Value");
-            this._StatisticsDataGridView.Columns[1].ReadOnly = this._EnableStatsEditingCheckBox.Checked == false;
-            this._StatisticsDataGridView.Columns[1].Width = 90;
-            this._StatisticsDataGridView.Columns[1].DataPropertyName = "Value";
-
-            this._StatisticsDataGridView.Columns.Add("extra", "Extra");
-            this._StatisticsDataGridView.Columns[2].ReadOnly = true;
-            this._StatisticsDataGridView.Columns[2].Width = 200;
-            this._StatisticsDataGridView.Columns[2].DataPropertyName = "Extra";
-
-            this._StatisticsDataGridView.DataSource = new BindingSource()
-            {
-                DataSource = this._Statistics,
-            };
-
-            this._GameId = gameId;
-            this._SteamClient = client;
-
-            this._IconDownloader.DownloadDataCompleted += this.OnIconDownload;
-
-            string name = this._SteamClient.SteamApps001.GetAppData((uint)this._GameId, "name");
-            if (name != null)
-            {
-                base.Text += " | " + name;
-            }
-            else
-            {
-                base.Text += " | " + this._GameId.ToString(CultureInfo.InvariantCulture);
-            }
-
-            this._UserStatsReceivedCallback = client.CreateAndRegisterCallback<API.Callbacks.UserStatsReceived>();
-            this._UserStatsReceivedCallback.OnRun += this.OnUserStatsReceived;
-
-            //this.UserStatsStoredCallback = new API.Callback(1102, new API.Callback.CallbackFunction(this.OnUserStatsStored));
-
-            this.RefreshStats();
+            _game = game;
+            _request = new SteamRequest(game.Id, game.User);
+            InitializeComponent();
+            _game.Received += OnReceived;
+            _game.Stored += OnStored;
+            Shown += (_, __) => { _timer.Start(); LoadStats(); };
         }
 
-        private void AddAchievementIcon(Stats.AchievementInfo info, Image icon)
+        private void Poll()
         {
-            if (icon == null)
-            {
-                info.ImageIndex = 0;
-            }
-            else
-            {
-                info.ImageIndex = this._AchievementImageList.Images.Count;
-                this._AchievementImageList.Images.Add(info.IsAchieved == true ? info.IconNormal : info.IconLocked, icon);
-            }
-        }
-
-        private void OnIconDownload(object sender, DownloadDataCompletedEventArgs e)
-        {
-            if (e.Error == null && e.Cancelled == false)
-            {
-                var info = (Stats.AchievementInfo)e.UserState;
-
-                Bitmap bitmap;
-                try
-                {
-                    using (MemoryStream stream = new())
-                    {
-                        stream.Write(e.Result, 0, e.Result.Length);
-                        bitmap = new(stream);
-                    }
-                }
-                catch (Exception)
-                {
-                    bitmap = null;
-                }
-
-                this.AddAchievementIcon(info, bitmap);
-                this._AchievementListView.Update();
-            }
-
-            this.DownloadNextIcon();
-        }
-
-        private void DownloadNextIcon()
-        {
-            if (this._IconQueue.Count == 0)
-            {
-                this._DownloadStatusLabel.Visible = false;
-                return;
-            }
-
-            if (this._IconDownloader.IsBusy == true)
-            {
-                return;
-            }
-
-            this._DownloadStatusLabel.Text = $"Downloading {this._IconQueue.Count} icons...";
-            this._DownloadStatusLabel.Visible = true;
-
-            var info = this._IconQueue[0];
-            this._IconQueue.RemoveAt(0);
-
-
-            this._IconDownloader.DownloadDataAsync(
-                new Uri(_($"https://cdn.steamstatic.com/steamcommunity/public/images/apps/{this._GameId}/{(info.IsAchieved == true ? info.IconNormal : info.IconLocked)}")),
-                info);
-        }
-
-        private static string TranslateError(int id) => id switch
-        {
-            2 => "generic error -- this usually means you don't own the game",
-            _ => _($"{id}"),
-        };
-
-        private static string GetLocalizedString(KeyValue kv, string language, string defaultValue)
-        {
-            var name = kv[language].AsString("");
-            if (string.IsNullOrEmpty(name) == false)
-            {
-                return name;
-            }
-
-            if (language != "english")
-            {
-                name = kv["english"].AsString("");
-                if (string.IsNullOrEmpty(name) == false)
-                {
-                    return name;
-                }
-            }
-
-            name = kv.AsString("");
-            if (string.IsNullOrEmpty(name) == false)
-            {
-                return name;
-            }
-
-            return defaultValue;
-        }
-
-        private bool LoadUserGameStatsSchema()
-        {
-            string path;
+            _timer.Stop();
             try
             {
-                string fileName = _($"UserGameStatsSchema_{this._GameId}.bin");
-                path = API.Steam.GetInstallPath();
-                path = Path.Combine(path, "appcache", "stats", fileName);
-                if (File.Exists(path) == false)
+                _game.Poll();
+                if (_request.Expired(DateTime.UtcNow))
                 {
-                    return false;
+                    Fail(_request.Kind == RequestKind.Load
+                        ? L("Steam did not reply. Try refreshing.", "Steam не ответил. Обновите данные.")
+                        : L("Save not confirmed. Refresh to check the result.",
+                            "Сохранение не подтверждено. Обновите данные для проверки."));
                 }
             }
-            catch (Exception e)
-            {
-                return false;
-            }
-
-            var kv = KeyValue.LoadAsBinary(path);
-            if (kv == null)
-            {
-                return false;
-            }
-
-            var currentLanguage = this._SteamClient.SteamApps008.GetCurrentGameLanguage();
-
-            this._AchievementDefinitions.Clear();
-            this._StatDefinitions.Clear();
-
-            var stats = kv[this._GameId.ToString(CultureInfo.InvariantCulture)]["stats"];
-            if (stats.Valid == false || stats.Children == null)
-            {
-                return false;
-            }
-
-            foreach (var stat in stats.Children)
-            {
-                if (stat.Valid == false)
-                {
-                    continue;
-                }
-
-                APITypes.UserStatType type;
-
-                // schema in the new format?
-                var typeNode = stat["type"];
-                if (typeNode.Valid == true && typeNode.Type == KeyValueType.String)
-                {
-                    if (Enum.TryParse((string)typeNode.Value, true, out type) == false)
-                    {
-                        type = APITypes.UserStatType.Invalid;
-                    }
-                }
-                else
-                {
-                    type = APITypes.UserStatType.Invalid;
-                }
-
-                // schema in the old format?
-                if (type == APITypes.UserStatType.Invalid)
-                {
-                    var typeIntNode = stat["type_int"];
-                    var rawType = typeIntNode.Valid == true
-                        ? typeIntNode.AsInteger(0)
-                        : typeNode.AsInteger(0);
-                    type = (APITypes.UserStatType)rawType;
-                }
-
-                switch (type)
-                {
-                    case APITypes.UserStatType.Invalid:
-                    {
-                        break;
-                    }
-
-                    case APITypes.UserStatType.Integer:
-                    {
-                        var id = stat["name"].AsString("");
-                        string name = GetLocalizedString(stat["display"]["name"], currentLanguage, id);
-
-                        this._StatDefinitions.Add(new Stats.IntegerStatDefinition()
-                        {
-                            Id = stat["name"].AsString(""),
-                            DisplayName = name,
-                            MinValue = stat["min"].AsInteger(int.MinValue),
-                            MaxValue = stat["max"].AsInteger(int.MaxValue),
-                            MaxChange = stat["maxchange"].AsInteger(0),
-                            IncrementOnly = stat["incrementonly"].AsBoolean(false),
-                            SetByTrustedGameServer = stat["bSetByTrustedGS"].AsBoolean(false),
-                            DefaultValue = stat["default"].AsInteger(0),
-                            Permission = stat["permission"].AsInteger(0),
-                        });
-                        break;
-                    }
-
-                    case APITypes.UserStatType.Float:
-                    case APITypes.UserStatType.AverageRate:
-                    {
-                        var id = stat["name"].AsString("");
-                        string name = GetLocalizedString(stat["display"]["name"], currentLanguage, id);
-
-                        this._StatDefinitions.Add(new Stats.FloatStatDefinition()
-                        {
-                            Id = stat["name"].AsString(""),
-                            DisplayName = name,
-                            MinValue = stat["min"].AsFloat(float.MinValue),
-                            MaxValue = stat["max"].AsFloat(float.MaxValue),
-                            MaxChange = stat["maxchange"].AsFloat(0.0f),
-                            IncrementOnly = stat["incrementonly"].AsBoolean(false),
-                            DefaultValue = stat["default"].AsFloat(0.0f),
-                            Permission = stat["permission"].AsInteger(0),
-                        });
-                        break;
-                    }
-
-                    case APITypes.UserStatType.Achievements:
-                    case APITypes.UserStatType.GroupAchievements:
-                    {
-                        if (stat.Children != null)
-                        {
-                            foreach (var bits in stat.Children.Where(
-                                b => string.Compare(b.Name, "bits", StringComparison.InvariantCultureIgnoreCase) == 0))
-                            {
-                                if (bits.Valid == false || bits.Children == null)
-                                {
-                                    continue;
-                                }
-
-                                foreach (var bit in bits.Children)
-                                {
-                                    string id = bit["name"].AsString("");
-                                    string name = GetLocalizedString(bit["display"]["name"], currentLanguage, id);
-                                    string desc = GetLocalizedString(bit["display"]["desc"], currentLanguage, "");
-
-                                    this._AchievementDefinitions.Add(new()
-                                    {
-                                        Id = id,
-                                        Name = name,
-                                        Description = desc,
-                                        IconNormal = bit["display"]["icon"].AsString(""),
-                                        IconLocked = bit["display"]["icon_gray"].AsString(""),
-                                        IsHidden = bit["display"]["hidden"].AsBoolean(false),
-                                        Permission = bit["permission"].AsInteger(0),
-                                    });
-                                }
-                            }
-                        }
-
-                        break;
-                    }
-
-                    default:
-                    {
-                        throw new InvalidOperationException("invalid stat type");
-                    }
-                }
-            }
-
-            return true;
+            catch (Exception ex) { Fail(ex.Message); }
+            finally { if (!IsDisposed) _timer.Start(); }
         }
 
-        private void OnUserStatsReceived(APITypes.UserStatsReceived param)
+        private void Fail(string message)
         {
-            if (param.Result != 1)
-            {
-                this._GameStatusLabel.Text = $"Error while retrieving stats: {TranslateError(param.Result)}";
-                this.EnableInput();
-                return;
-            }
+            _request.Finish();
+            _ready = false;
+            ShowStatus(message, true);
+            UpdateControls();
+        }
 
-            if (this.LoadUserGameStatsSchema() == false)
-            {
-                this._GameStatusLabel.Text = "Failed to load schema.";
-                this.EnableInput();
-                return;
-            }
-
+        private void LoadStats(bool verify = false)
+        {
+            _ready = false;
+            _verifying = verify;
+            _request.Begin(RequestKind.Load);
+            _agreement.Checked = false;
+            ShowStatus(verify ? L("Checking the saved values…", "Проверка сохранённых значений…") :
+                L("Reading Steam data…", "Загрузка данных Steam…"));
+            UpdateControls();
             try
             {
-                this.GetAchievements();
+                if (!_game.Request()) Fail(L("Steam rejected the request.", "Steam отклонил запрос."));
             }
-            catch (Exception e)
+            catch (Exception ex) { Fail(ex.Message); }
+        }
+
+        private void OnReceived(UserStatsReceived response)
+        {
+            if (!_request.Matches(response)) return;
+            if (response.Result != 1)
             {
-                this._GameStatusLabel.Text = "Error when handling achievements retrieval.";
-                this.EnableInput();
-                MessageBox.Show(
-                    "Error when handling achievements retrieval:\n" + e,
-                    "Error",
-                    MessageBoxButtons.OK,
-                    MessageBoxIcon.Error);
+                Fail(L($"Steam could not load data (code {response.Result}).",
+                    $"Ошибка загрузки данных Steam (код {response.Result})."));
                 return;
             }
-
             try
             {
-                this.GetStatistics();
+                var current = _game.Read();
+                if (_verifying && !_data.MatchesSubmittedValues(current))
+                {
+                    Fail(L("Steam returned different values. Review your edits, then refresh.",
+                        "Данные Steam отличаются. Проверьте правки и обновите данные."));
+                    return;
+                }
+                _data = current;
+                _unlocked = _data.Achievements.Count(a => a.IsAchieved);
+                _stats.Fill(_data.Statistics);
+                _request.Finish();
+                _ready = true;
+                ShowStatus(_verifying ? L("Saved and verified with Steam.", "Изменения сохранены и проверены.") : "");
+                Filter(true);
+                Invalidate();
             }
-            catch (Exception e)
+            catch (Exception ex)
             {
-                this._GameStatusLabel.Text = "Error when handling stats retrieval.";
-                this.EnableInput();
-                MessageBox.Show(
-                    "Error when handling stats retrieval:\n" + e,
-                    "Error",
-                    MessageBoxButtons.OK,
-                    MessageBoxIcon.Error);
+                Fail(L("Could not read the game schema. ", "Не удалось прочитать схему игры. ") + ex.Message);
+            }
+        }
+
+        private void OnStored(UserStatsStored response)
+        {
+            if (!_request.Matches(response)) return;
+            if (response.Result != 1)
+            {
+                Fail(L($"Steam did not confirm the changes (code {response.Result}). Refresh to check.",
+                    $"Steam не подтвердил изменения (код {response.Result}). Обновите данные."));
                 return;
             }
 
-            this._GameStatusLabel.Text = $"Retrieved {this._AchievementListView.Items.Count} achievements and {this._StatisticsDataGridView.Rows.Count} statistics.";
-            this.EnableInput();
+            bool verify = _request.Kind == RequestKind.Store;
+            _request.Finish();
+            LoadStats(verify);
         }
 
-        private void RefreshStats()
+        private void SelectTab(bool stats)
         {
-            this._AchievementListView.Items.Clear();
-            this._StatisticsDataGridView.Rows.Clear();
+            if (_showStats && !_stats.EndEdit()) return;
+            _showStats = stats;
+            _achievementsTab.Selected = !stats;
+            _statsTab.Selected = stats;
+            _stats.Visible = _agreement.Visible = stats;
+            _search.Visible = _list.Visible = _bulk.Visible = !stats;
+            foreach (var filter in _filters) filter.Visible = !stats;
+            Filter(false);
+        }
 
-            var steamId = this._SteamClient.SteamUser.GetSteamId();
+        private void Filter(bool reset)
+        {
+            _visible = _data.Filter(_search.Input.Text.Trim(), _filter);
+            for (int i = 0; i < _filters.Length; i++) _filters[i].Selected = i == (int)_filter;
+            _list.EmptyText = _ready ? L("No matching achievements", "Нет подходящих достижений") : "";
+            _list.ShowRows(_visible, reset);
+            UpdateControls();
+        }
 
-            // This still triggers the UserStatsReceived callback, in addition to the callresult.
-            // No need to implement callresults for the time being.
-            var callHandle = this._SteamClient.SteamUserStats.RequestUserStats(steamId);
-            if (callHandle == API.CallHandle.Invalid)
+        private void Toggle(AchievementInfo info)
+        {
+            if (!_ready || _request.Busy) return;
+            if (info.IsProtected)
             {
-                MessageBox.Show(this, "Failed.", "Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                ShowStatus(L("This achievement is protected.", "Это достижение защищено."), true);
+                UpdateControls();
                 return;
             }
-
-            this._GameStatusLabel.Text = "Retrieving stat information...";
-            this.DisableInput();
+            info.Set(!info.Selected);
+            ShowStatus("");
+            Filter(false);
         }
 
-        private bool _IsUpdatingAchievementList;
-
-        private void GetAchievements()
+        private void SetVisible(bool? value)
         {
-            var textSearch = this._MatchingStringTextBox.Text.Length > 0
-                ? this._MatchingStringTextBox.Text
-                : null;
-
-            this._IsUpdatingAchievementList = true;
-
-            this._AchievementListView.Items.Clear();
-            this._AchievementListView.BeginUpdate();
-            //this.Achievements.Clear();
-
-            bool wantLocked = this._DisplayLockedOnlyButton.Checked == true;
-            bool wantUnlocked = this._DisplayUnlockedOnlyButton.Checked == true;
-
-            foreach (var def in this._AchievementDefinitions)
-            {
-                if (string.IsNullOrEmpty(def.Id) == true)
-                {
-                    continue;
-                }
-
-                if (this._SteamClient.SteamUserStats.GetAchievementAndUnlockTime(
-                    def.Id,
-                    out bool isAchieved,
-                    out var unlockTime) == false)
-                {
-                    continue;
-                }
-
-                bool wanted = (wantLocked == false && wantUnlocked == false) || isAchieved switch
-                {
-                    true => wantUnlocked,
-                    false => wantLocked,
-                };
-                if (wanted == false)
-                {
-                    continue;
-                }
-
-                if (textSearch != null)
-                {
-                    if (def.Name.IndexOf(textSearch, StringComparison.OrdinalIgnoreCase) < 0 &&
-                        def.Description.IndexOf(textSearch, StringComparison.OrdinalIgnoreCase) < 0)
-                    {
-                        continue;
-                    }
-                }
-
-                Stats.AchievementInfo info = new()
-                {
-                    Id = def.Id,
-                    IsAchieved = isAchieved,
-                    UnlockTime = isAchieved == true && unlockTime > 0
-                        ? DateTimeOffset.FromUnixTimeSeconds(unlockTime).LocalDateTime
-                        : null,
-                    IconNormal = string.IsNullOrEmpty(def.IconNormal) ? null : def.IconNormal,
-                    IconLocked = string.IsNullOrEmpty(def.IconLocked) ? def.IconNormal : def.IconLocked,
-                    Permission = def.Permission,
-                    Name = def.Name,
-                    Description = def.Description,
-                };
-
-                ListViewItem item = new()
-                {
-                    Checked = isAchieved,
-                    Tag = info,
-                    Text = info.Name,
-                    BackColor = (def.Permission & 3) == 0 ? Color.Black : Color.FromArgb(64, 0, 0),
-                };
-
-                info.Item = item;
-
-                if (item.Text.StartsWith("#", StringComparison.InvariantCulture) == true)
-                {
-                    item.Text = info.Id;
-                    item.SubItems.Add("");
-                }
-                else
-                {
-                    item.SubItems.Add(info.Description);
-                }
-
-                item.SubItems.Add(info.UnlockTime.HasValue == true
-                    ? info.UnlockTime.Value.ToString()
-                    : "");
-
-                info.ImageIndex = 0;
-
-                this.AddAchievementToIconQueue(info, false);
-                this._AchievementListView.Items.Add(item);
-            }
-
-            this._AchievementListView.EndUpdate();
-            this._IsUpdatingAchievementList = false;
-
-            this.DownloadNextIcon();
+            if (!_ready || _request.Busy) return;
+            foreach (var info in _visible) info.Set(value ?? !info.Selected);
+            ShowStatus("");
+            Filter(false);
         }
 
-        private void GetStatistics()
+        private void ShowStatus(string message, bool error = false)
         {
-            this._Statistics.Clear();
-            foreach (var stat in this._StatDefinitions)
-            {
-                if (string.IsNullOrEmpty(stat.Id) == true)
-                {
-                    continue;
-                }
+            _message = message;
+            _error = error;
+        }
 
-                if (stat is Stats.IntegerStatDefinition intStat)
-                {
-                    if (this._SteamClient.SteamUserStats.GetStatValue(intStat.Id, out int value) == false)
-                    {
-                        continue;
-                    }
-                    this._Statistics.Add(new Stats.IntStatInfo()
-                    {
-                        Id = intStat.Id,
-                        DisplayName = intStat.DisplayName,
-                        IntValue = value,
-                        OriginalValue = value,
-                        IsIncrementOnly = intStat.IncrementOnly,
-                        Permission = intStat.Permission,
-                    });
-                }
-                else if (stat is Stats.FloatStatDefinition floatStat)
-                {
-                    if (this._SteamClient.SteamUserStats.GetStatValue(floatStat.Id, out float value) == false)
-                    {
-                        continue;
-                    }
-                    this._Statistics.Add(new Stats.FloatStatInfo()
-                    {
-                        Id = floatStat.Id,
-                        DisplayName = floatStat.DisplayName,
-                        FloatValue = value,
-                        OriginalValue = value,
-                        IsIncrementOnly = floatStat.IncrementOnly,
-                        Permission = floatStat.Permission,
-                    });
-                }
+        private void UpdateControls()
+        {
+            bool idle = !_request.Busy;
+            bool editable = idle && _ready;
+            int count = _data.Pending;
+            _reload.Enabled = idle;
+            _list.Enabled = _stats.Enabled = _agreement.Enabled = editable;
+            _reset.Enabled = editable && count == 0 && !_stats.IsCurrentCellDirty;
+            _bulk.Enabled = editable && _visible.Any(a => !a.IsProtected);
+            _discard.Enabled = _store.Enabled = idle && (count > 0 || _stats.IsCurrentCellDirty);
+            _achievementsTab.Text = L("Achievements", "Достижения") + $"   {_data.Achievements.Count}";
+            _statsTab.Text = L("Statistics", "Статистика") + $"   {_data.Statistics.Count}";
+            _store.Text = L("Review changes", "Проверить правки") + $"   {count}";
+            var summary = _showStats ? L("Statistics", "Статистика") + $"   {_data.Statistics.Count}" :
+                L("Visible", "Показано") + $"   {_visible.Count} / {_data.Achievements.Count}";
+            if (_data.Unavailable > 0) summary += L("    Unavailable ", "    Недоступно ") + _data.Unavailable;
+            _status.Text = _message.Length > 0 ? _message : summary;
+            _status.ForeColor = _error ? Danger : _message.Length == 0 ? Muted : Accent;
+        }
+
+        private bool Confirm(string message) => MessageBox.Show(this, message, _game.Name,
+            MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) == DialogResult.Yes;
+
+        private void Reload()
+        {
+            if (_request.Busy || !_stats.EndEdit()) return;
+            if (_data.Pending > 0 && !Confirm(L("Discard all edits and refresh from Steam?",
+                "Отменить все правки и загрузить данные из Steam?"))) return;
+            LoadStats();
+        }
+
+        private void Discard()
+        {
+            if (_request.Busy || !Confirm(L("Discard all pending changes, including filtered items?",
+                "Отменить все правки, включая скрытые фильтром?"))) return;
+            _stats.CancelEdit();
+            _data.Discard();
+            _stats.Fill(_data.Statistics);
+            if (_ready) ShowStatus("");
+            Filter(false);
+        }
+
+        private void Review()
+        {
+            if (_request.Busy || !_stats.EndEdit() || _data.Pending == 0) return;
+            using var dialog = new ReviewDialog(_game.Name, _data, _ready);
+            if (dialog.ShowDialog(this) != DialogResult.OK || !_ready) return;
+            Send(RequestKind.Store, () => _game.Submit(_data));
+        }
+
+        private void Send(RequestKind kind, Action operation)
+        {
+            _request.Begin(kind);
+            _ready = false;
+            ShowStatus(L("Waiting for Steam to confirm…", "Ожидание подтверждения Steam…"));
+            UpdateControls();
+            try { operation(); }
+            catch (Exception ex)
+            {
+                Fail(L("Changes not confirmed. Refresh to check. ", "Изменения не подтверждены. Обновите данные. ") + ex.Message);
             }
         }
 
-        private void AddAchievementToIconQueue(Stats.AchievementInfo info, bool startDownload)
+        private void ResetStats()
         {
-            int imageIndex = this._AchievementImageList.Images.IndexOfKey(
-                info.IsAchieved == true ? info.IconNormal : info.IconLocked);
+            if (_request.Busy || !_ready || !_stats.EndEdit() || _data.Pending != 0) return;
+            var option = MessageBox.Show(this, L("Reset all statistics. Reset achievements too?",
+                "Будет сброшена вся статистика. Сбросить и достижения?"), _game.Name,
+                MessageBoxButtons.YesNoCancel, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button3);
+            if (option == DialogResult.Cancel) return;
+            bool both = option == DialogResult.Yes;
+            if (!Confirm(both
+                ? L("Permanently reset ALL statistics and achievements for this game?",
+                    "Безвозвратно сбросить ВСЮ статистику и достижения этой игры?")
+                : L("Permanently reset ALL statistics for this game?",
+                    "Безвозвратно сбросить ВСЮ статистику этой игры?"))) return;
 
-            if (imageIndex >= 0)
+            Send(RequestKind.Reset, () =>
             {
-                info.ImageIndex = imageIndex;
-            }
-            else
-            {
-                this._IconQueue.Add(info);
-
-                if (startDownload == true)
-                {
-                    this.DownloadNextIcon();
-                }
-            }
+                if (!_game.Reset(both)) throw new InvalidOperationException("ResetAllStats");
+            });
         }
 
-        private int StoreAchievements()
+        protected override void OnFormClosing(FormClosingEventArgs e)
         {
-            if (this._AchievementListView.Items.Count == 0)
+            if (e.CloseReason == CloseReason.UserClosing)
             {
-                return 0;
+                if (_request.Kind == RequestKind.Store || _request.Kind == RequestKind.Reset)
+                    e.Cancel = !Confirm(L("Steam has not yet confirmed the changes. Close anyway?",
+                        "Steam ещё не подтвердил изменения. Всё равно закрыть?"));
+                else if (_data.Pending > 0 || _stats.IsCurrentCellDirty)
+                    e.Cancel = !Confirm(L("Close and discard your unsaved edits?", "Закрыть окно и потерять несохранённые правки?"));
             }
-
-            List<Stats.AchievementInfo> achievements = new();
-            foreach (ListViewItem item in this._AchievementListView.Items)
-            {
-                if (item.Tag is not Stats.AchievementInfo achievementInfo ||
-                    achievementInfo.IsAchieved == item.Checked)
-                {
-                    continue;
-                }
-
-                achievementInfo.IsAchieved = item.Checked;
-                achievements.Add(achievementInfo);
-            }
-
-            if (achievements.Count == 0)
-            {
-                return 0;
-            }
-
-            foreach (var info in achievements)
-            {
-                if (this._SteamClient.SteamUserStats.SetAchievement(info.Id, info.IsAchieved) == false)
-                {
-                    MessageBox.Show(
-                        this,
-                        $"An error occurred while setting the state for {info.Id}, aborting store.",
-                        "Error",
-                        MessageBoxButtons.OK,
-                        MessageBoxIcon.Error);
-                    return -1;
-                }
-            }
-
-            return achievements.Count;
-        }
-
-        private int StoreStatistics()
-        {
-            if (this._Statistics.Count == 0)
-            {
-                return 0;
-            }
-
-            var statistics = this._Statistics.Where(stat => stat.IsModified == true).ToList();
-            if (statistics.Count == 0)
-            {
-                return 0;
-            }
-
-            foreach (var stat in statistics)
-            {
-                if (stat is Stats.IntStatInfo intStat)
-                {
-                    if (this._SteamClient.SteamUserStats.SetStatValue(
-                        intStat.Id,
-                        intStat.IntValue) == false)
-                    {
-                        MessageBox.Show(
-                            this,
-                            $"An error occurred while setting the value for {stat.Id}, aborting store.",
-                            "Error",
-                            MessageBoxButtons.OK,
-                            MessageBoxIcon.Error);
-                        return -1;
-                    }
-                }
-                else if (stat is Stats.FloatStatInfo floatStat)
-                {
-                    if (this._SteamClient.SteamUserStats.SetStatValue(
-                        floatStat.Id,
-                        floatStat.FloatValue) == false)
-                    {
-                        MessageBox.Show(
-                            this,
-                            $"An error occurred while setting the value for {stat.Id}, aborting store.",
-                            "Error",
-                            MessageBoxButtons.OK,
-                            MessageBoxIcon.Error);
-                        return -1;
-                    }
-                }
-                else
-                {
-                    throw new InvalidOperationException("unsupported stat type");
-                }
-            }
-
-            return statistics.Count;
-        }
-
-        private void DisableInput()
-        {
-            this._ReloadButton.Enabled = false;
-            this._StoreButton.Enabled = false;
-        }
-
-        private void EnableInput()
-        {
-            this._ReloadButton.Enabled = true;
-            this._StoreButton.Enabled = true;
-        }
-
-        private void OnTimer(object sender, EventArgs e)
-        {
-            this._CallbackTimer.Enabled = false;
-            this._SteamClient.RunCallbacks(false);
-            this._CallbackTimer.Enabled = true;
-        }
-
-        private void OnRefresh(object sender, EventArgs e)
-        {
-            this.RefreshStats();
-        }
-
-        private void OnLockAll(object sender, EventArgs e)
-        {
-            foreach (ListViewItem item in this._AchievementListView.Items)
-            {
-                item.Checked = false;
-            }
-        }
-
-        private void OnInvertAll(object sender, EventArgs e)
-        {
-            foreach (ListViewItem item in this._AchievementListView.Items)
-            {
-                item.Checked = !item.Checked;
-            }
-        }
-
-        private void OnUnlockAll(object sender, EventArgs e)
-        {
-            foreach (ListViewItem item in this._AchievementListView.Items)
-            {
-                item.Checked = true;
-            }
-        }
-
-        private bool Store()
-        {
-            if (this._SteamClient.SteamUserStats.StoreStats() == false)
-            {
-                MessageBox.Show(
-                    this,
-                    "An error occurred while storing, aborting.",
-                    "Error",
-                    MessageBoxButtons.OK,
-                    MessageBoxIcon.Error);
-                return false;
-            }
-
-            return true;
-        }
-
-        private void OnStore(object sender, EventArgs e)
-        {
-            int achievements = this.StoreAchievements();
-            if (achievements < 0)
-            {
-                this.RefreshStats();
-                return;
-            }
-
-            int stats = this.StoreStatistics();
-            if (stats < 0)
-            {
-                this.RefreshStats();
-                return;
-            }
-
-            if (this.Store() == false)
-            {
-                this.RefreshStats();
-                return;
-            }
-
-            MessageBox.Show(
-                this,
-                $"Stored {achievements} achievements and {stats} statistics.",
-                "Information",
-                MessageBoxButtons.OK,
-                MessageBoxIcon.Information);
-            this.RefreshStats();
-        }
-
-        private void OnStatDataError(object sender, DataGridViewDataErrorEventArgs e)
-        {
-            if (e.Context != DataGridViewDataErrorContexts.Commit)
-            {
-                return;
-            }
-
-            var view = (DataGridView)sender;
-            if (e.Exception is Stats.StatIsProtectedException)
-            {
-                e.ThrowException = false;
-                e.Cancel = true;
-                view.Rows[e.RowIndex].ErrorText = "Stat is protected! -- you can't modify it";
-            }
-            else
-            {
-                e.ThrowException = false;
-                e.Cancel = true;
-                view.Rows[e.RowIndex].ErrorText = "Invalid value";
-            }
-        }
-
-        private void OnStatAgreementChecked(object sender, EventArgs e)
-        {
-            this._StatisticsDataGridView.Columns[1].ReadOnly = this._EnableStatsEditingCheckBox.Checked == false;
-        }
-
-        private void OnStatCellEndEdit(object sender, DataGridViewCellEventArgs e)
-        {
-            var view = (DataGridView)sender;
-            view.Rows[e.RowIndex].ErrorText = "";
-        }
-
-        private void OnResetAllStats(object sender, EventArgs e)
-        {
-            if (MessageBox.Show(
-                "Are you absolutely sure you want to reset stats?",
-                "Warning",
-                MessageBoxButtons.YesNo,
-                MessageBoxIcon.Warning) == DialogResult.No)
-            {
-                return;
-            }
-
-            bool achievementsToo = DialogResult.Yes == MessageBox.Show(
-                "Do you want to reset achievements too?",
-                "Question",
-                MessageBoxButtons.YesNo,
-                MessageBoxIcon.Question);
-
-            if (MessageBox.Show(
-                "Really really sure?",
-                "Warning",
-                MessageBoxButtons.YesNo,
-                MessageBoxIcon.Error) == DialogResult.No)
-            {
-                return;
-            }
-
-            if (this._SteamClient.SteamUserStats.ResetAllStats(achievementsToo) == false)
-            {
-                MessageBox.Show(this, "Failed.", "Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
-                return;
-            }
-
-            this.RefreshStats();
-        }
-
-        private void OnCheckAchievement(object sender, ItemCheckEventArgs e)
-        {
-            if (sender != this._AchievementListView)
-            {
-                return;
-            }
-
-            if (this._IsUpdatingAchievementList == true)
-            {
-                return;
-            }
-
-            if (this._AchievementListView.Items[e.Index].Tag is not Stats.AchievementInfo info)
-            {
-                return;
-            }
-
-            if ((info.Permission & 3) != 0)
-            {
-                MessageBox.Show(
-                    this,
-                    "Sorry, but this is a protected achievement and cannot be managed with Steam Achievement Manager.",
-                    "Error",
-                    MessageBoxButtons.OK,
-                    MessageBoxIcon.Error);
-                e.NewValue = e.CurrentValue;
-            }
-        }
-
-        private void OnDisplayUncheckedOnly(object sender, EventArgs e)
-        {
-            if ((sender as ToolStripButton).Checked == true)
-            {
-                this._DisplayLockedOnlyButton.Checked = false;
-            }
-
-            this.GetAchievements();
-        }
-
-        private void OnDisplayCheckedOnly(object sender, EventArgs e)
-        {
-            if ((sender as ToolStripButton).Checked == true)
-            {
-                this._DisplayUnlockedOnlyButton.Checked = false;
-            }
-
-            this.GetAchievements();
-        }
-
-        private void OnFilterUpdate(object sender, KeyEventArgs e)
-        {
-            this.GetAchievements();
+            base.OnFormClosing(e);
         }
     }
 }

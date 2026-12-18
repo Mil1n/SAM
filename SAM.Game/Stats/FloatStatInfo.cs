@@ -20,28 +20,36 @@
  *    distribution.
  */
 
+using System.Globalization;
+using static SAM.Shared.Preferences;
+
 namespace SAM.Game.Stats
 {
-    internal class FloatStatInfo : StatInfo
+    internal sealed class FloatStatInfo : StatInfo
     {
-        public float OriginalValue;
-        public float FloatValue;
+        private readonly FloatStatDefinition _rules;
+        private readonly float _original;
+        private float _value;
+        public override string Original => _original.ToString("R", CultureInfo.CurrentCulture);
+        public override string Value => _value.ToString("R", CultureInfo.CurrentCulture);
+        public override bool IsModified => !_value.Equals(_original);
 
-        public override object Value
+        public FloatStatInfo(FloatStatDefinition definition, float value) : base(definition)
         {
-            get => this.FloatValue;
-            set
-            {
-                var f = float.Parse((string)value, System.Globalization.CultureInfo.CurrentCulture);
-                if ((this.Permission & 2) != 0 &&
-                    this.FloatValue.Equals(f) == false)
-                {
-                    throw new StatIsProtectedException();
-                }
-                this.FloatValue = f;
-            }
+            _rules = definition;
+            _original = _value = value;
         }
 
-        public override bool IsModified => this.FloatValue.Equals(this.OriginalValue) == false;
+        public override string TryEdit(string text)
+        {
+            if (!float.TryParse(text, NumberStyles.Float, CultureInfo.CurrentCulture, out var value))
+                return L("Enter a number", "Введите число");
+            var error = Validate(value, _original, _rules.MinValue, _rules.MaxValue, _rules.MaxChange);
+            if (error == null) _value = value;
+            return error;
+        }
+
+        public override void Discard() => _value = _original;
+        public override bool Apply(API.IUserStats client) => !IsProtected && client.SetStatValue(Id, _value);
     }
 }

@@ -21,513 +21,230 @@
  */
 
 using System;
-using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Diagnostics;
-using System.Drawing;
 using System.Globalization;
 using System.IO;
 using System.Linq;
-using System.Net;
+using System.Net.Http;
+using System.Threading;
+using System.Threading.Tasks;
 using System.Windows.Forms;
-using System.Xml.XPath;
-using static SAM.Picker.InvariantShorthand;
-using APITypes = SAM.API.Types;
+using System.Xml;
+using static SAM.Shared.Preferences;
 
 namespace SAM.Picker
 {
+    internal enum LibraryView { All, Local, Favorites }
+
     internal partial class GamePicker : Form
     {
-        private readonly API.Client _SteamClient;
+        private readonly IGameLibrary _library;
+        private readonly Dictionary<uint, GameInfo> _games = new();
+        private readonly HashSet<uint> _favoritesIds = new();
+        private readonly HashSet<string> _allowed = new() { "normal" };
+        private readonly CancellationTokenSource _stop = new();
+        private List<GameInfo> _visible = new();
+        private LibraryView _view;
+        private bool _dirty;
+        private bool _offline;
+        private bool _loading;
 
-        private readonly Dictionary<uint, GameInfo> _Games;
-        private readonly List<GameInfo> _FilteredGames;
-
-        private readonly object _LogoLock;
-        private readonly HashSet<string> _LogosAttempting;
-        private readonly HashSet<string> _LogosAttempted;
-        private readonly ConcurrentQueue<GameInfo> _LogoQueue;
-
-        private readonly API.Callbacks.AppDataChanged _AppDataChangedCallback;
-
-        public GamePicker(API.Client client)
+        public GamePicker(IGameLibrary library)
         {
-            this._Games = new();
-            this._FilteredGames = new();
-            this._LogoLock = new();
-            this._LogosAttempting = new();
-            this._LogosAttempted = new();
-            this._LogoQueue = new();
+            _library = library;
+            foreach (var id in Read("favorites").Split(','))
+                if (uint.TryParse(id, out uint value)) _favoritesIds.Add(value);
 
-            this.InitializeComponent();
-
-            Bitmap blank = new(this._LogoImageList.ImageSize.Width, this._LogoImageList.ImageSize.Height);
-            using (var g = Graphics.FromImage(blank))
-            {
-                g.Clear(Color.DimGray);
-            }
-
-            this._LogoImageList.Images.Add("Blank", blank);
-
-            this._SteamClient = client;
-
-            this._AppDataChangedCallback = client.CreateAndRegisterCallback<API.Callbacks.AppDataChanged>();
-            this._AppDataChangedCallback.OnRun += this.OnAppDataChanged;
-
-            this.AddGames();
+            InitializeComponent();
+            _library.DataChanged += OnDataChanged;
+            Shown += (_, __) => { _timer.Start(); LoadGames(); };
+            FormClosed += (_, __) => _library.DataChanged -= OnDataChanged;
         }
 
-        private void OnAppDataChanged(APITypes.AppDataChanged param)
+        private void OnDataChanged(uint id)
         {
-            if (param.Result == false)
-            {
-                return;
-            }
-
-            if (this._Games.TryGetValue(param.Id, out var game) == false)
-            {
-                return;
-            }
-
-            game.Name = this._SteamClient.SteamApps001.GetAppData(game.Id, "name");
-
-            this.AddGameToLogoQueue(game);
-            this.DownloadNextLogo();
+            if (!_games.TryGetValue(id, out var game)) return;
+            _library.ReadDetails(game);
+            _dirty = true;
         }
 
-        private void DoDownloadList(object sender, DoWorkEventArgs e)
+        private void Poll()
         {
-            this._PickerStatusLabel.Text = "Downloading game list...";
-
-            byte[] bytes;
-            using (WebClient downloader = new())
+            try
             {
-                bytes = downloader.DownloadData(new Uri("https://gib.me/sam/games.xml"));
+                _library.Poll();
+                if (_dirty) { _dirty = false; Filter(false); }
             }
-
-            List<KeyValuePair<uint, string>> pairs = new();
-            using (MemoryStream stream = new(bytes, false))
+            catch (Exception ex)
             {
-                XPathDocument document = new(stream);
-                var navigator = document.CreateNavigator();
-                var nodes = navigator.Select("/games/game");
-                while (nodes.MoveNext() == true)
+                _timer.Stop();
+                _status.Text = L("Steam connection error", "Ошибка связи со Steam") + " · " + ex.Message;
+            }
+        }
+
+        private async void LoadGames()
+        {
+            if (_loading) return;
+            var token = _stop.Token;
+            _loading = true;
+            _refresh.Enabled = false;
+            _offline = false;
+            _games.Clear();
+            Filter(true);
+            try
+            {
+                var installed = await Task.Run(_library.Installed, token);
+                token.ThrowIfCancellationRequested();
+                var checkedIds = new HashSet<uint>();
+                var existing = await Task.Run(_library.Cached, token);
+                token.ThrowIfCancellationRequested();
+                var local = installed.Union(_favoritesIds).ToDictionary(id => id,
+                    id => existing.TryGetValue(id, out var type) ? type : "normal");
+                await Check(local);
+                Filter(false);
+                var remote = _library.Fetch(token);
+                await Check(existing);
+                Filter(false);
+                try { await Check(await remote); }
+                catch (Exception ex) when (ex is HttpRequestException || ex is OperationCanceledException ||
+                    ex is IOException || ex is InvalidDataException || ex is XmlException)
                 {
-                    string type = nodes.Current.GetAttribute("type", "");
-                    if (string.IsNullOrEmpty(type) == true)
+                    token.ThrowIfCancellationRequested();
+                    _offline = true;
+                }
+
+                void Add(uint id, string type)
+                {
+                    if (!checkedIds.Add(id))
                     {
-                        type = "normal";
-                    }
-                    pairs.Add(new((uint)nodes.Current.ValueAsLong, type));
-                }
-            }
-
-            this._PickerStatusLabel.Text = "Checking game ownership...";
-            foreach (var kv in pairs)
-            {
-                this.AddGame(kv.Key, kv.Value);
-            }
-        }
-
-        private void OnDownloadList(object sender, RunWorkerCompletedEventArgs e)
-        {
-            if (e.Error != null || e.Cancelled == true)
-            {
-                this.AddDefaultGames();
-                MessageBox.Show(e.Error.ToString(), "Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
-            }
-
-            this.RefreshGames();
-            this._RefreshGamesButton.Enabled = true;
-            this.DownloadNextLogo();
-        }
-
-        private void RefreshGames()
-        {
-            var nameSearch = this._SearchGameTextBox.Text.Length > 0
-                ? this._SearchGameTextBox.Text
-                : null;
-
-            var wantNormals = this._FilterGamesMenuItem.Checked == true;
-            var wantDemos = this._FilterDemosMenuItem.Checked == true;
-            var wantMods = this._FilterModsMenuItem.Checked == true;
-            var wantJunk = this._FilterJunkMenuItem.Checked == true;
-
-            this._FilteredGames.Clear();
-            foreach (var info in this._Games.Values.OrderBy(gi => gi.Name))
-            {
-                if (nameSearch != null &&
-                    info.Name.IndexOf(nameSearch, StringComparison.OrdinalIgnoreCase) < 0)
-                {
-                    continue;
-                }
-
-                bool wanted = info.Type switch
-                {
-                    "normal" => wantNormals,
-                    "demo" => wantDemos,
-                    "mod" => wantMods,
-                    "junk" => wantJunk,
-                    _ => true,
-                };
-                if (wanted == false)
-                {
-                    continue;
-                }
-
-                this._FilteredGames.Add(info);
-            }
-
-            this._GameListView.VirtualListSize = this._FilteredGames.Count;
-            this._PickerStatusLabel.Text =
-                $"Displaying {this._GameListView.Items.Count} games. Total {this._Games.Count} games.";
-
-            if (this._GameListView.Items.Count > 0)
-            {
-                this._GameListView.Items[0].Selected = true;
-                this._GameListView.Select();
-            }
-        }
-
-        private void OnGameListViewRetrieveVirtualItem(object sender, RetrieveVirtualItemEventArgs e)
-        {
-            var info = this._FilteredGames[e.ItemIndex];
-            e.Item = info.Item = new()
-            {
-                Text = info.Name,
-                ImageIndex = info.ImageIndex,
-            };
-        }
-
-        private void OnGameListViewSearchForVirtualItem(object sender, SearchForVirtualItemEventArgs e)
-        {
-            if (e.Direction != SearchDirectionHint.Down || e.IsTextSearch == false)
-            {
-                return;
-            }
-
-            var count = this._FilteredGames.Count;
-            if (count < 2)
-            {
-                return;
-            }
-
-            var text = e.Text;
-            int startIndex = e.StartIndex;
-
-            Predicate<GameInfo> predicate;
-            /*if (e.IsPrefixSearch == true)*/
-            {
-                predicate = gi => gi.Name != null && gi.Name.StartsWith(text, StringComparison.CurrentCultureIgnoreCase);
-            }
-            /*else
-            {
-                predicate = gi => gi.Name != null && string.Compare(gi.Name, text, StringComparison.CurrentCultureIgnoreCase) == 0;
-            }*/
-
-            int index;
-            if (e.StartIndex >= count)
-            {
-                // starting from the last item in the list
-                index = this._FilteredGames.FindIndex(0, startIndex - 1, predicate);
-            }
-            else if (startIndex <= 0)
-            {
-                // starting from the first item in the list
-                index = this._FilteredGames.FindIndex(0, count, predicate);
-            }
-            else
-            {
-                index = this._FilteredGames.FindIndex(startIndex, count - startIndex, predicate);
-                if (index < 0)
-                {
-                    index = this._FilteredGames.FindIndex(0, startIndex - 1, predicate);
-                }
-            }
-
-            e.Index = index < 0 ? -1 : index;
-        }
-
-        private void DoDownloadLogo(object sender, DoWorkEventArgs e)
-        {
-            var info = (GameInfo)e.Argument;
-
-            this._LogosAttempted.Add(info.ImageUrl);
-
-            using (WebClient downloader = new())
-            {
-                try
-                {
-                    var data = downloader.DownloadData(new Uri(info.ImageUrl));
-                    using (MemoryStream stream = new(data, false))
-                    {
-                        Bitmap bitmap = new(stream);
-                        e.Result = new LogoInfo(info.Id, bitmap);
-                    }
-                }
-                catch (Exception)
-                {
-                    e.Result = new LogoInfo(info.Id, null);
-                }
-            }
-        }
-
-        private void OnDownloadLogo(object sender, RunWorkerCompletedEventArgs e)
-        {
-            if (e.Error != null || e.Cancelled == true)
-            {
-                return;
-            }
-
-            if (e.Result is LogoInfo logoInfo &&
-                logoInfo.Bitmap != null &&
-                this._Games.TryGetValue(logoInfo.Id, out var gameInfo) == true)
-            {
-                this._GameListView.BeginUpdate();
-                var imageIndex = this._LogoImageList.Images.Count;
-                this._LogoImageList.Images.Add(gameInfo.ImageUrl, logoInfo.Bitmap);
-                gameInfo.ImageIndex = imageIndex;
-                this._GameListView.EndUpdate();
-            }
-
-            this.DownloadNextLogo();
-        }
-
-        private void DownloadNextLogo()
-        {
-            lock (this._LogoLock)
-            {
-
-                if (this._LogoWorker.IsBusy == true)
-                {
-                    return;
-                }
-
-                GameInfo info;
-                while (true)
-                {
-                    if (this._LogoQueue.TryDequeue(out info) == false)
-                    {
-                        this._DownloadStatusLabel.Visible = false;
+                        if (_games.TryGetValue(id, out var known)) known.Type = type;
                         return;
                     }
-
-                    if (info.Item == null)
-                    {
-                        continue;
-                    }
-
-                    if (this._FilteredGames.Contains(info) == false ||
-                        info.Item.Bounds.IntersectsWith(this._GameListView.ClientRectangle) == false)
-                    {
-                        this._LogosAttempting.Remove(info.ImageUrl);
-                        continue;
-                    }
-
-                    break;
+                    if (!_library.Owns(id)) return;
+                    var game = new GameInfo(id, type) { Favorite = _favoritesIds.Contains(id), Installed = installed.Contains(id) };
+                    _library.ReadDetails(game);
+                    _games[id] = game;
                 }
 
-                this._DownloadStatusLabel.Text = $"Downloading {1 + this._LogoQueue.Count} game icons...";
-                this._DownloadStatusLabel.Visible = true;
-
-                this._LogoWorker.RunWorkerAsync(info);
-            }
-        }
-
-        private string GetGameImageUrl(uint id)
-        {
-            string candidate;
-
-            var currentLanguage = this._SteamClient.SteamApps008.GetCurrentGameLanguage();
-
-            candidate = this._SteamClient.SteamApps001.GetAppData(id, _($"small_capsule/{currentLanguage}"));
-            if (string.IsNullOrEmpty(candidate) == false)
-            {
-                return _($"https://shared.cloudflare.steamstatic.com/store_item_assets/steam/apps/{id}/{candidate}");
-            }
-
-            if (currentLanguage != "english")
-            {
-                candidate = this._SteamClient.SteamApps001.GetAppData(id, "small_capsule/english");
-                if (string.IsNullOrEmpty(candidate) == false)
+                async Task Check(Dictionary<uint, string> list)
                 {
-                    return _($"https://shared.cloudflare.steamstatic.com/store_item_assets/steam/apps/{id}/{candidate}");
+                    var slice = Stopwatch.StartNew();
+                    var display = Stopwatch.StartNew();
+                    int checkedCount = 0;
+                    foreach (var pair in list)
+                    {
+                        token.ThrowIfCancellationRequested();
+                        Add(pair.Key, pair.Value);
+                        checkedCount++;
+                        // Keep all native calls on the UI thread, yielding between short batches.
+                        if (slice.ElapsedMilliseconds < 12) continue;
+                        if (display.ElapsedMilliseconds >= 500)
+                        {
+                            Filter(false);
+                            display.Restart();
+                        }
+                        _status.Text = L("Checking library", "Проверка библиотеки") + $"   {checkedCount:N0} / {list.Count:N0}";
+                        await Task.Delay(1, token);
+                        slice.Restart();
+                    }
                 }
             }
-
-            candidate = this._SteamClient.SteamApps001.GetAppData(id, "logo");
-            if (string.IsNullOrEmpty(candidate) == false)
+            catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+            catch (Exception ex)
             {
-                return _($"https://cdn.steamstatic.com/steamcommunity/public/images/apps/{id}/{candidate}.jpg");
+                if (!token.IsCancellationRequested)
+                {
+                    _offline = true;
+                    MessageBox.Show(this, ex.Message, Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                }
             }
-
-            return null;
-        }
-
-        private void AddGameToLogoQueue(GameInfo info)
-        {
-            if (info.ImageIndex > 0)
+            finally
             {
-                return;
-            }
-
-            var imageUrl = GetGameImageUrl(info.Id);
-            if (string.IsNullOrEmpty(imageUrl) == true)
-            {
-                return;
-            }
-
-            info.ImageUrl = imageUrl;
-
-            int imageIndex = this._LogoImageList.Images.IndexOfKey(imageUrl);
-            if (imageIndex >= 0)
-            {
-                info.ImageIndex = imageIndex;
-            }
-            else if (
-                this._LogosAttempting.Contains(imageUrl) == false &&
-                this._LogosAttempted.Contains(imageUrl) == false)
-            {
-                this._LogosAttempting.Add(imageUrl);
-                this._LogoQueue.Enqueue(info);
+                if (!token.IsCancellationRequested)
+                {
+                    _loading = false;
+                    _refresh.Enabled = true;
+                    Filter(false);
+                }
             }
         }
 
-        private bool OwnsGame(uint id)
+        private void SelectView(LibraryView view) { _view = view; Filter(true); }
+
+        private void Filter(bool reset)
         {
-            return this._SteamClient.SteamApps008.IsSubscribedApp(id);
+            string query = _search.Input.Text.Trim();
+            _all.Selected = _view == LibraryView.All;
+            _local.Selected = _view == LibraryView.Local;
+            _favorites.Selected = _view == LibraryView.Favorites;
+            _visible = _games.Values.Where(game => (_view != LibraryView.Local || game.Installed)
+                && (_view != LibraryView.Favorites || game.Favorite)
+                && _allowed.Contains(game.Type == "normal" || game.Type == "demo" || game.Type == "mod" ? game.Type : "junk")
+                && game.Matches(query)).OrderBy(game => game.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
+            _grid.EmptyText = _loading ? L("Loading your library…", "Загрузка библиотеки…") :
+                L("No matches. Try another filter or enter an AppID.", "Ничего не найдено. Измените фильтр или введите AppID.");
+            _grid.ShowGames(_visible, reset);
+            _count.Text = L($"Showing {_visible.Count} of {_games.Count}", $"Показано {_visible.Count} из {_games.Count}");
+            _status.Text = _loading ? L("Checking library…", "Проверка библиотеки…") :
+                _offline ? L("Catalog offline · Showing local and cached games", "Каталог недоступен · Игры с диска и из кеша") :
+                L("Enter   Open game      Space   Favorite      Ctrl+F   Search", "Enter   Открыть      Пробел   В избранное      Ctrl+F   Поиск");
+            _open.Enabled = _visible.Count > 0 || uint.TryParse(query, out _);
         }
 
-        private void AddGame(uint id, string type)
+        private void ToggleFavorite(GameInfo game)
         {
-            if (this._Games.ContainsKey(id) == true)
+            game.Favorite = !game.Favorite;
+            if (game.Favorite) _favoritesIds.Add(game.Id);
+            else _favoritesIds.Remove(game.Id);
+            Filter(false);
+            Remember("favorites", string.Join(",", _favoritesIds.OrderBy(x => x)));
+        }
+
+        private void ToggleLanguage()
+        {
+            Russian = !Russian;
+            ApplyStyle();
+            Remember("language", Russian ? "ru" : "en");
+        }
+
+        private void ToggleTheme()
+        {
+            Dark = !Dark;
+            ApplyStyle();
+            Remember("theme", Dark ? "dark" : "light");
+        }
+
+        private void Remember(string key, string value)
+        {
+            if (!Write(key, value)) _status.Text = L("Settings could not be saved", "Не удалось сохранить настройки");
+        }
+
+        private void OpenSelected()
+        {
+            if (uint.TryParse(_search.Input.Text.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out uint id))
+                Open(new GameInfo(id, "normal"));
+            else if (_grid.Current >= 0) Open(_visible[_grid.Current]);
+        }
+
+        private void Open(GameInfo game)
+        {
+            if (game.Id == 0 || !_library.Owns(game.Id))
             {
-                return;
-            }
-
-            if (this.OwnsGame(id) == false)
-            {
-                return;
-            }
-
-            GameInfo info = new(id, type);
-            info.Name = this._SteamClient.SteamApps001.GetAppData(info.Id, "name");
-            this._Games.Add(id, info);
-        }
-
-        private void AddGames()
-        {
-            this._Games.Clear();
-            this._RefreshGamesButton.Enabled = false;
-            this._ListWorker.RunWorkerAsync();
-        }
-
-        private void AddDefaultGames()
-        {
-            this.AddGame(480, "normal"); // Spacewar
-        }
-
-        private void OnTimer(object sender, EventArgs e)
-        {
-            this._CallbackTimer.Enabled = false;
-            this._SteamClient.RunCallbacks(false);
-            this._CallbackTimer.Enabled = true;
-        }
-
-        private void OnActivateGame(object sender, EventArgs e)
-        {
-            var focusedItem = (sender as MyListView)?.FocusedItem;
-            var index = focusedItem != null ? focusedItem.Index : -1;
-            if (index < 0 || index >= this._FilteredGames.Count)
-            {
-                return;
-            }
-
-            var info = this._FilteredGames[index];
-            if (info == null)
-            {
+                MessageBox.Show(this, L("This game is unavailable on the current account.",
+                    "Игра недоступна на текущем аккаунте."), Text, MessageBoxButtons.OK, MessageBoxIcon.Information);
                 return;
             }
 
             try
             {
-                Process.Start("SAM.Game.exe", info.Id.ToString(CultureInfo.InvariantCulture));
+                var file = Path.Combine(Application.StartupPath, "SAM.Game.exe");
+                Process.Start(new ProcessStartInfo(file, game.AppId) { UseShellExecute = false })?.Dispose();
             }
-            catch (Win32Exception)
+            catch (Win32Exception ex)
             {
-                MessageBox.Show(
-                    this,
-                    "Failed to start SAM.Game.exe.",
-                    "Error",
-                    MessageBoxButtons.OK,
-                    MessageBoxIcon.Error);
-            }
-        }
-
-        private void OnRefresh(object sender, EventArgs e)
-        {
-            this._AddGameTextBox.Text = "";
-            this.AddGames();
-        }
-
-        private void OnAddGame(object sender, EventArgs e)
-        {
-            uint id;
-
-            if (uint.TryParse(this._AddGameTextBox.Text, out id) == false)
-            {
-                MessageBox.Show(
-                    this,
-                    "Please enter a valid game ID.",
-                    "Error",
-                    MessageBoxButtons.OK,
-                    MessageBoxIcon.Error);
-                return;
-            }
-
-            if (this.OwnsGame(id) == false)
-            {
-                MessageBox.Show(this, "You don't own that game.", "Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
-                return;
-            }
-
-            while (this._LogoQueue.TryDequeue(out var logo) == true)
-            {
-                // clear the download queue because we will be showing only one app
-                this._LogosAttempted.Remove(logo.ImageUrl);
-            }
-
-            this._AddGameTextBox.Text = "";
-            this._Games.Clear();
-            this.AddGame(id, "normal");
-            this._FilterGamesMenuItem.Checked = true;
-            this.RefreshGames();
-            this.DownloadNextLogo();
-        }
-
-        private void OnFilterUpdate(object sender, EventArgs e)
-        {
-            this.RefreshGames();
-
-            // Compatibility with _GameListView SearchForVirtualItemEventHandler (otherwise _SearchGameTextBox loose focus on KeyUp)
-            this._SearchGameTextBox.Focus();
-        }
-
-        private void OnGameListViewDrawItem(object sender, DrawListViewItemEventArgs e)
-        {
-            e.DrawDefault = true;
-
-            if (e.Item.Bounds.IntersectsWith(this._GameListView.ClientRectangle) == false)
-            {
-                return;
-            }
-
-            var info = this._FilteredGames[e.ItemIndex];
-            if (info.ImageIndex <= 0)
-            {
-                this.AddGameToLogoQueue(info);
-                this.DownloadNextLogo();
+                MessageBox.Show(this, ex.Message, Text, MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
         }
     }

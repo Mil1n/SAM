@@ -27,5 +27,8 @@ namespace SAM.Game.Stats
         public string Id;
         public string DisplayName;
         public int Permission;
+        public bool IncrementOnly;
+        public bool SetByTrustedGameServer;
+        public bool IsProtected => (Permission & 2) != 0 || SetByTrustedGameServer;
     }
 }

@@ -119,8 +119,7 @@ namespace SAM.API
                 return string.Empty;
             }
 
-            while ((*b++) != 0 &&
-                   running < length)
+            while (running < length && (*b++) != 0)
             {
                 running++;
             }

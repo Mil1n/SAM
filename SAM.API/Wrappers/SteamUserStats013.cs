@@ -26,7 +26,7 @@ using SAM.API.Interfaces;
 
 namespace SAM.API.Wrappers
 {
-    public class SteamUserStats013 : NativeWrapper<ISteamUserStats013>
+    public class SteamUserStats013 : NativeWrapper<ISteamUserStats013>, IUserStats
     {
         #region GetStatValue (int)
         [UnmanagedFunctionPointer(CallingConvention.ThisCall)]

@@ -21,8 +21,6 @@
  */
 
 using System;
-using System.Diagnostics;
-using System.Globalization;
 using System.IO;
 using System.Text;
 
@@ -32,84 +30,39 @@ namespace SAM.Game
     {
         public static byte ReadValueU8(this Stream stream)
         {
-            return (byte)stream.ReadByte();
+            int value = stream.ReadByte();
+            if (value < 0) throw new EndOfStreamException();
+            return (byte)value;
         }
 
-        public static int ReadValueS32(this Stream stream)
+        private static byte[] ReadExactly(Stream stream, int size)
         {
-            var data = new byte[4];
-            int read = stream.Read(data, 0, 4);
-            Debug.Assert(read == 4);
-            return BitConverter.ToInt32(data, 0);
-        }
-
-        public static uint ReadValueU32(this Stream stream)
-        {
-            var data = new byte[4];
-            int read = stream.Read(data, 0, 4);
-            Debug.Assert(read == 4);
-            return BitConverter.ToUInt32(data, 0);
-        }
-
-        public static ulong ReadValueU64(this Stream stream)
-        {
-            var data = new byte[8];
-            int read = stream.Read(data, 0, 8);
-            Debug.Assert(read == 8);
-            return BitConverter.ToUInt64(data, 0);
-        }
-
-        public static float ReadValueF32(this Stream stream)
-        {
-            var data = new byte[4];
-            int read = stream.Read(data, 0, 4);
-            Debug.Assert(read == 4);
-            return BitConverter.ToSingle(data, 0);
-        }
-
-        internal static string ReadStringInternalDynamic(this Stream stream, Encoding encoding, char end)
-        {
-            int characterSize = encoding.GetByteCount("e");
-            Debug.Assert(characterSize == 1 || characterSize == 2 || characterSize == 4);
-            string characterEnd = end.ToString(CultureInfo.InvariantCulture);
-
-            int i = 0;
-            var data = new byte[128 * characterSize];
-
-            while (true)
+            var bytes = new byte[size];
+            int offset = 0;
+            while (offset < size)
             {
-                if (i + characterSize > data.Length)
-                {
-                    Array.Resize(ref data, data.Length + (128 * characterSize));
-                }
-
-                int read = stream.Read(data, i, characterSize);
-                Debug.Assert(read == characterSize);
-
-                if (encoding.GetString(data, i, characterSize) == characterEnd)
-                {
-                    break;
-                }
-
-                i += characterSize;
+                int read = stream.Read(bytes, offset, size - offset);
+                if (read == 0) throw new EndOfStreamException();
+                offset += read;
             }
-
-            if (i == 0)
-            {
-                return "";
-            }
-
-            return encoding.GetString(data, 0, i);
+            return bytes;
         }
 
-        public static string ReadStringAscii(this Stream stream)
-        {
-            return stream.ReadStringInternalDynamic(Encoding.ASCII, '\0');
-        }
+        public static int ReadValueS32(this Stream stream) => BitConverter.ToInt32(ReadExactly(stream, 4), 0);
+        public static uint ReadValueU32(this Stream stream) => BitConverter.ToUInt32(ReadExactly(stream, 4), 0);
+        public static ulong ReadValueU64(this Stream stream) => BitConverter.ToUInt64(ReadExactly(stream, 8), 0);
+        public static float ReadValueF32(this Stream stream) => BitConverter.ToSingle(ReadExactly(stream, 4), 0);
 
         public static string ReadStringUnicode(this Stream stream)
         {
-            return stream.ReadStringInternalDynamic(Encoding.UTF8, '\0');
+            using var bytes = new MemoryStream();
+            while (bytes.Length <= 1024 * 1024)
+            {
+                byte next = stream.ReadValueU8();
+                if (next == 0) return Encoding.UTF8.GetString(bytes.GetBuffer(), 0, (int)bytes.Length);
+                bytes.WriteByte(next);
+            }
+            throw new InvalidDataException("Schema string exceeds 1 MiB.");
         }
     }
 }

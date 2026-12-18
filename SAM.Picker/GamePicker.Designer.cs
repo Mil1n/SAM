@@ -1,285 +1,152 @@
-﻿namespace SAM.Picker
+using System;
+using System.ComponentModel;
+using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.Windows.Forms;
+using SAM.Shared;
+using static SAM.Shared.Preferences;
+using static SAM.Shared.Ui;
+
+namespace SAM.Picker
 {
     partial class GamePicker
     {
-        /// <summary>
-        /// Required designer variable.
-        /// </summary>
-        private System.ComponentModel.IContainer components = null;
+        private readonly GameGrid _grid = new();
+        private readonly SearchBox _search = new();
+        private readonly Timer _timer = new() { Interval = 120 };
+        private readonly ContextMenuStrip _types = new();
+        private ActionButton _all, _favorites, _local, _typeMenu, _open, _theme, _language, _refresh;
+        private readonly Label _status = new() { TextAlign = ContentAlignment.MiddleLeft, AutoEllipsis = true };
+        private readonly Label _count = new() { TextAlign = ContentAlignment.MiddleRight };
 
-        /// <summary>
-        /// Clean up any resources being used.
-        /// </summary>
-        /// <param name="disposing">true if managed resources should be disposed; otherwise, false.</param>
+        private void InitializeComponent()
+        {
+            SuspendLayout();
+            AutoScaleMode = AutoScaleMode.None;
+            DoubleBuffered = true;
+            ResizeRedraw = true;
+            Font = Body;
+            StartPosition = FormStartPosition.CenterScreen;
+            Icon = (Icon)new ComponentResourceManager(typeof(GamePicker)).GetObject("$this.Icon");
+            MinimumSize = new Size(Px(800), Px(540));
+            ClientSize = new Size(Math.Min(Px(1030), Screen.PrimaryScreen.WorkingArea.Width - Px(24)),
+                Math.Min(Px(766), Screen.PrimaryScreen.WorkingArea.Height - Px(48)));
+            KeyPreview = true;
+            _all = new ActionButton("", () => SelectView(LibraryView.All), ButtonKind.Tab);
+            _favorites = new ActionButton("", () => SelectView(LibraryView.Favorites), ButtonKind.Tab);
+            _local = new ActionButton("", () => SelectView(LibraryView.Local), ButtonKind.Tab);
+            _typeMenu = new ActionButton("", () => _types.Show(_typeMenu, 0, _typeMenu.Height));
+            _open = new ActionButton("", OpenSelected, ButtonKind.Primary);
+            _language = new ActionButton("", ToggleLanguage);
+            _theme = new ActionButton("", ToggleTheme);
+            _refresh = new ActionButton("", LoadGames);
+            _grid.OpenGame += Open;
+            _grid.ToggleFavorite += ToggleFavorite;
+            _search.Input.TextChanged += (_, __) => Filter(true);
+            _search.Input.KeyDown += (_, e) =>
+            {
+                if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; OpenSelected(); }
+                if (e.KeyCode == Keys.Down) { e.SuppressKeyPress = true; _grid.Focus(); }
+            };
+            _timer.Tick += (_, __) => Poll();
+            KeyDown += (_, e) =>
+            {
+                if (e.Control && e.KeyCode == Keys.F) { _search.Input.Focus(); _search.Input.SelectAll(); e.SuppressKeyPress = true; }
+                if (e.KeyCode == Keys.F5 && _refresh.Enabled) LoadGames();
+            };
+            Controls.AddRange(new Control[] { _search, _open, _all, _local, _favorites, _typeMenu,
+                _grid, _refresh, _language, _theme, _status, _count });
+            _count.Font = Strong;
+            _status.Font = Body;
+            Resize += (_, __) => LayoutPicker();
+            ApplyStyle();
+            LayoutPicker();
+            ResumeLayout();
+        }
+
+        private void LayoutPicker()
+        {
+            int w = Units(ClientSize.Width), h = Units(ClientSize.Height);
+            Place(_language, w - 372, 26, 54, 36);
+            Place(_theme, w - 308, 26, 134, 36);
+            Place(_refresh, w - 164, 26, 134, 36);
+            Place(_search, 30, 94, w - 220, 44);
+            Place(_open, w - 178, 94, 148, 44);
+            Place(_all, 30, 154, 110, 36);
+            Place(_local, 146, 154, 146, 36);
+            Place(_favorites, 298, 154, 130, 36);
+            Place(_typeMenu, w - 178, 154, 148, 36);
+            Place(_grid, 22, 200, w - 28, h - 252);
+            Place(_status, 30, h - 48, w - 252, 42);
+            Place(_count, w - 222, h - 48, 192, 42);
+        }
+
+        private void ApplyStyle()
+        {
+            BackColor = Page;
+            ForeColor = Ink;
+            _grid.BackColor = Page;
+            _search.ApplyTheme();
+            _status.ForeColor = Muted;
+            _count.ForeColor = Accent;
+            _types.BackColor = Card;
+            _types.ForeColor = Ink;
+            _types.RenderMode = ToolStripRenderMode.System;
+            Text = "Steam Achievement Manager 7.1";
+            _language.Text = Russian ? "EN" : "RU";
+            _theme.Text = Dark ? L("Light theme", "Светлая тема") : L("Dark theme", "Тёмная тема");
+            _refresh.Text = L("Refresh", "Обновить");
+            _all.Text = L("All games", "Все игры");
+            _local.Text = L("Installed", "Установлены");
+            _favorites.Text = L("Favorites", "Избранное");
+            _typeMenu.Text = L("Game types  ▾", "Типы игр  ▾");
+            _open.Text = L("Open game", "Открыть игру");
+            _search.Hint = L("Search by name or enter an AppID", "Найти игру по названию или ввести AppID");
+            _types.Items.Clear();
+            AddType("normal", L("Games", "Игры"));
+            AddType("demo", L("Demos", "Демоверсии"));
+            AddType("mod", L("Mods", "Модификации"));
+            AddType("junk", L("Other", "Прочее"));
+            Filter(false);
+            Invalidate(true);
+        }
+
+        private void AddType(string type, string name)
+        {
+            var item = new ToolStripMenuItem(name) { CheckOnClick = true, Checked = _allowed.Contains(type) };
+            item.CheckedChanged += (_, __) =>
+            {
+                if (item.Checked) _allowed.Add(type);
+                else _allowed.Remove(type);
+                Filter(true);
+            };
+            _types.Items.Add(item);
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            base.OnPaint(e);
+            var g = e.Graphics;
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            Box(g, new Rectangle(Px(30), Px(22), Px(48), Px(48)), 12, Tint);
+            Trophy(g, Px(33), Px(25));
+            Label(g, L("Library", "Библиотека"), Title, Ink, new Rectangle(Px(94), Px(15), Px(290), Px(37)));
+            Label(g, "Steam Achievement Manager   /   7.1", Small, Muted,
+                new Rectangle(Px(95), Px(50), Px(300), Px(23)));
+            using var pen = new Pen(Line);
+            g.DrawLine(pen, Px(30), ClientSize.Height - Px(52), ClientSize.Width - Px(30), ClientSize.Height - Px(52));
+        }
+
         protected override void Dispose(bool disposing)
         {
-            if (disposing && (components != null))
+            if (disposing && !IsDisposed)
             {
-                components.Dispose();
+                _stop.Cancel();
+                _timer.Dispose();
+                _types.Dispose();
+                _stop.Dispose();
             }
             base.Dispose(disposing);
         }
-
-        #region Windows Form Designer generated code
-
-        /// <summary>
-        /// Required method for Designer support - do not modify
-        /// the contents of this method with the code editor.
-        /// </summary>
-        private void InitializeComponent()
-        {
-            this.components = new System.ComponentModel.Container();
-            System.Windows.Forms.ToolStripSeparator _ToolStripSeparator1;
-            System.Windows.Forms.ToolStripSeparator _ToolStripSeparator2;
-            System.ComponentModel.ComponentResourceManager resources = new System.ComponentModel.ComponentResourceManager(typeof(GamePicker));
-            this._LogoImageList = new System.Windows.Forms.ImageList(this.components);
-            this._CallbackTimer = new System.Windows.Forms.Timer(this.components);
-            this._PickerToolStrip = new System.Windows.Forms.ToolStrip();
-            this._RefreshGamesButton = new System.Windows.Forms.ToolStripButton();
-            this._AddGameTextBox = new System.Windows.Forms.ToolStripTextBox();
-            this._AddGameButton = new System.Windows.Forms.ToolStripButton();
-            this._FindGamesLabel = new System.Windows.Forms.ToolStripLabel();
-            this._SearchGameTextBox = new System.Windows.Forms.ToolStripTextBox();
-            this._FilterDropDownButton = new System.Windows.Forms.ToolStripDropDownButton();
-            this._FilterGamesMenuItem = new System.Windows.Forms.ToolStripMenuItem();
-            this._FilterDemosMenuItem = new System.Windows.Forms.ToolStripMenuItem();
-            this._FilterModsMenuItem = new System.Windows.Forms.ToolStripMenuItem();
-            this._FilterJunkMenuItem = new System.Windows.Forms.ToolStripMenuItem();
-            this._GameListView = new SAM.Picker.MyListView();
-            this._PickerStatusStrip = new System.Windows.Forms.StatusStrip();
-            this._PickerStatusLabel = new System.Windows.Forms.ToolStripStatusLabel();
-            this._DownloadStatusLabel = new System.Windows.Forms.ToolStripStatusLabel();
-            this._LogoWorker = new System.ComponentModel.BackgroundWorker();
-            this._ListWorker = new System.ComponentModel.BackgroundWorker();
-            _ToolStripSeparator1 = new System.Windows.Forms.ToolStripSeparator();
-            _ToolStripSeparator2 = new System.Windows.Forms.ToolStripSeparator();
-            this._PickerToolStrip.SuspendLayout();
-            this._PickerStatusStrip.SuspendLayout();
-            this.SuspendLayout();
-            //
-            // _ToolStripSeparator1
-            //
-            _ToolStripSeparator1.Name = "_ToolStripSeparator1";
-            _ToolStripSeparator1.Size = new System.Drawing.Size(6, 25);
-            //
-            // _ToolStripSeparator2
-            //
-            _ToolStripSeparator2.Name = "_ToolStripSeparator2";
-            _ToolStripSeparator2.Size = new System.Drawing.Size(6, 25);
-            //
-            // _LogoImageList
-            //
-            this._LogoImageList.ColorDepth = System.Windows.Forms.ColorDepth.Depth24Bit;
-            this._LogoImageList.ImageSize = new System.Drawing.Size(184, 69);
-            this._LogoImageList.TransparentColor = System.Drawing.Color.Transparent;
-            //
-            // _CallbackTimer
-            //
-            this._CallbackTimer.Enabled = true;
-            this._CallbackTimer.Tick += new System.EventHandler(this.OnTimer);
-            //
-            // _PickerToolStrip
-            //
-            this._PickerToolStrip.Items.AddRange(new System.Windows.Forms.ToolStripItem[] {
-            this._RefreshGamesButton,
-            _ToolStripSeparator1,
-            this._AddGameTextBox,
-            this._AddGameButton,
-            _ToolStripSeparator2,
-            this._FindGamesLabel,
-            this._SearchGameTextBox,
-            this._FilterDropDownButton});
-            this._PickerToolStrip.Location = new System.Drawing.Point(0, 0);
-            this._PickerToolStrip.Name = "_PickerToolStrip";
-            this._PickerToolStrip.Size = new System.Drawing.Size(742, 25);
-            this._PickerToolStrip.TabIndex = 1;
-            this._PickerToolStrip.Text = "toolStrip1";
-            //
-            // _RefreshGamesButton
-            //
-            this._RefreshGamesButton.Image = global::SAM.Picker.Resources.Refresh;
-            this._RefreshGamesButton.ImageTransparentColor = System.Drawing.Color.Magenta;
-            this._RefreshGamesButton.Name = "_RefreshGamesButton";
-            this._RefreshGamesButton.Size = new System.Drawing.Size(105, 22);
-            this._RefreshGamesButton.Text = "Refresh Games";
-            this._RefreshGamesButton.Click += new System.EventHandler(this.OnRefresh);
-            //
-            // _AddGameTextBox
-            //
-            this._AddGameTextBox.Font = new System.Drawing.Font("Segoe UI", 9F);
-            this._AddGameTextBox.Name = "_AddGameTextBox";
-            this._AddGameTextBox.Size = new System.Drawing.Size(100, 25);
-            //
-            // _AddGameButton
-            //
-            this._AddGameButton.Image = global::SAM.Picker.Resources.Search;
-            this._AddGameButton.ImageTransparentColor = System.Drawing.Color.Magenta;
-            this._AddGameButton.Name = "_AddGameButton";
-            this._AddGameButton.Size = new System.Drawing.Size(83, 22);
-            this._AddGameButton.Text = "Add Game";
-            this._AddGameButton.Click += new System.EventHandler(this.OnAddGame);
-            //
-            // _FindGamesLabel
-            //
-            this._FindGamesLabel.Name = "_FindGamesLabel";
-            this._FindGamesLabel.Size = new System.Drawing.Size(33, 22);
-            this._FindGamesLabel.Text = "Filter";
-            //
-            // _SearchGameTextBox
-            //
-            this._SearchGameTextBox.Font = new System.Drawing.Font("Segoe UI", 9F);
-            this._SearchGameTextBox.Name = "_SearchGameTextBox";
-            this._SearchGameTextBox.Size = new System.Drawing.Size(100, 25);
-            this._SearchGameTextBox.KeyUp += new System.Windows.Forms.KeyEventHandler(this.OnFilterUpdate);
-            //
-            // _FilterDropDownButton
-            //
-            this._FilterDropDownButton.DisplayStyle = System.Windows.Forms.ToolStripItemDisplayStyle.Image;
-            this._FilterDropDownButton.DropDownItems.AddRange(new System.Windows.Forms.ToolStripItem[] {
-            this._FilterGamesMenuItem,
-            this._FilterDemosMenuItem,
-            this._FilterModsMenuItem,
-            this._FilterJunkMenuItem});
-            this._FilterDropDownButton.Image = global::SAM.Picker.Resources.Filter;
-            this._FilterDropDownButton.ImageTransparentColor = System.Drawing.Color.Magenta;
-            this._FilterDropDownButton.Name = "_FilterDropDownButton";
-            this._FilterDropDownButton.Size = new System.Drawing.Size(29, 22);
-            this._FilterDropDownButton.Text = "Game filtering";
-            //
-            // _FilterGamesMenuItem
-            //
-            this._FilterGamesMenuItem.Checked = true;
-            this._FilterGamesMenuItem.CheckOnClick = true;
-            this._FilterGamesMenuItem.CheckState = System.Windows.Forms.CheckState.Checked;
-            this._FilterGamesMenuItem.Name = "_FilterGamesMenuItem";
-            this._FilterGamesMenuItem.Size = new System.Drawing.Size(180, 22);
-            this._FilterGamesMenuItem.Text = "Show &games";
-            this._FilterGamesMenuItem.CheckedChanged += new System.EventHandler(this.OnFilterUpdate);
-            //
-            // _FilterDemosMenuItem
-            //
-            this._FilterDemosMenuItem.CheckOnClick = true;
-            this._FilterDemosMenuItem.Name = "_FilterDemosMenuItem";
-            this._FilterDemosMenuItem.Size = new System.Drawing.Size(180, 22);
-            this._FilterDemosMenuItem.Text = "Show &demos";
-            this._FilterDemosMenuItem.CheckedChanged += new System.EventHandler(this.OnFilterUpdate);
-            //
-            // _FilterModsMenuItem
-            //
-            this._FilterModsMenuItem.CheckOnClick = true;
-            this._FilterModsMenuItem.Name = "_FilterModsMenuItem";
-            this._FilterModsMenuItem.Size = new System.Drawing.Size(180, 22);
-            this._FilterModsMenuItem.Text = "Show &mods";
-            this._FilterModsMenuItem.CheckedChanged += new System.EventHandler(this.OnFilterUpdate);
-            //
-            // _FilterJunkMenuItem
-            //
-            this._FilterJunkMenuItem.CheckOnClick = true;
-            this._FilterJunkMenuItem.Name = "_FilterJunkMenuItem";
-            this._FilterJunkMenuItem.Size = new System.Drawing.Size(180, 22);
-            this._FilterJunkMenuItem.Text = "Show &junk";
-            this._FilterJunkMenuItem.CheckedChanged += new System.EventHandler(this.OnFilterUpdate);
-            //
-            // _GameListView
-            //
-            this._GameListView.BackColor = System.Drawing.Color.Black;
-            this._GameListView.Dock = System.Windows.Forms.DockStyle.Fill;
-            this._GameListView.ForeColor = System.Drawing.Color.White;
-            this._GameListView.HideSelection = false;
-            this._GameListView.LargeImageList = this._LogoImageList;
-            this._GameListView.Location = new System.Drawing.Point(0, 25);
-            this._GameListView.MultiSelect = false;
-            this._GameListView.Name = "_GameListView";
-            this._GameListView.OwnerDraw = true;
-            this._GameListView.Size = new System.Drawing.Size(742, 245);
-            this._GameListView.SmallImageList = this._LogoImageList;
-            this._GameListView.Sorting = System.Windows.Forms.SortOrder.Ascending;
-            this._GameListView.TabIndex = 0;
-            this._GameListView.TileSize = new System.Drawing.Size(184, 69);
-            this._GameListView.UseCompatibleStateImageBehavior = false;
-            this._GameListView.VirtualMode = true;
-            this._GameListView.DrawItem += new System.Windows.Forms.DrawListViewItemEventHandler(this.OnGameListViewDrawItem);
-            this._GameListView.ItemActivate += new System.EventHandler(this.OnActivateGame);
-            this._GameListView.RetrieveVirtualItem += new System.Windows.Forms.RetrieveVirtualItemEventHandler(this.OnGameListViewRetrieveVirtualItem);
-            this._GameListView.SearchForVirtualItem += new System.Windows.Forms.SearchForVirtualItemEventHandler(this.OnGameListViewSearchForVirtualItem);
-            //
-            // _PickerStatusStrip
-            //
-            this._PickerStatusStrip.Items.AddRange(new System.Windows.Forms.ToolStripItem[] {
-            this._PickerStatusLabel,
-            this._DownloadStatusLabel});
-            this._PickerStatusStrip.Location = new System.Drawing.Point(0, 270);
-            this._PickerStatusStrip.Name = "_PickerStatusStrip";
-            this._PickerStatusStrip.Size = new System.Drawing.Size(742, 22);
-            this._PickerStatusStrip.TabIndex = 2;
-            this._PickerStatusStrip.Text = "statusStrip";
-            //
-            // _PickerStatusLabel
-            //
-            this._PickerStatusLabel.Name = "_PickerStatusLabel";
-            this._PickerStatusLabel.Size = new System.Drawing.Size(727, 17);
-            this._PickerStatusLabel.Spring = true;
-            this._PickerStatusLabel.TextAlign = System.Drawing.ContentAlignment.MiddleLeft;
-            //
-            // _DownloadStatusLabel
-            //
-            this._DownloadStatusLabel.Image = global::SAM.Picker.Resources.Download;
-            this._DownloadStatusLabel.Name = "_DownloadStatusLabel";
-            this._DownloadStatusLabel.Size = new System.Drawing.Size(111, 17);
-            this._DownloadStatusLabel.Text = "Download status";
-            this._DownloadStatusLabel.Visible = false;
-            //
-            // _LogoWorker
-            //
-            this._LogoWorker.WorkerSupportsCancellation = true;
-            this._LogoWorker.DoWork += new System.ComponentModel.DoWorkEventHandler(this.DoDownloadLogo);
-            this._LogoWorker.RunWorkerCompleted += new System.ComponentModel.RunWorkerCompletedEventHandler(this.OnDownloadLogo);
-            //
-            // _ListWorker
-            //
-            this._ListWorker.WorkerSupportsCancellation = true;
-            this._ListWorker.DoWork += new System.ComponentModel.DoWorkEventHandler(this.DoDownloadList);
-            this._ListWorker.RunWorkerCompleted += new System.ComponentModel.RunWorkerCompletedEventHandler(this.OnDownloadList);
-            //
-            // GamePicker
-            //
-            this.AutoScaleDimensions = new System.Drawing.SizeF(6F, 13F);
-            this.AutoScaleMode = System.Windows.Forms.AutoScaleMode.Font;
-            this.ClientSize = new System.Drawing.Size(742, 292);
-            this.Controls.Add(this._GameListView);
-            this.Controls.Add(this._PickerStatusStrip);
-            this.Controls.Add(this._PickerToolStrip);
-            this.Icon = ((System.Drawing.Icon)(resources.GetObject("$this.Icon")));
-            this.Name = "GamePicker";
-            this.Text = "Steam Achievement Manager 7.0 | Pick a game... Any game...";
-            this._PickerToolStrip.ResumeLayout(false);
-            this._PickerToolStrip.PerformLayout();
-            this._PickerStatusStrip.ResumeLayout(false);
-            this._PickerStatusStrip.PerformLayout();
-            this.ResumeLayout(false);
-            this.PerformLayout();
-        }
-
-        private MyListView _GameListView;
-        private System.Windows.Forms.ImageList _LogoImageList;
-        private System.Windows.Forms.Timer _CallbackTimer;
-        private System.Windows.Forms.ToolStrip _PickerToolStrip;
-        private System.Windows.Forms.ToolStripButton _RefreshGamesButton;
-        private System.Windows.Forms.ToolStripTextBox _AddGameTextBox;
-        private System.Windows.Forms.ToolStripButton _AddGameButton;
-        private System.Windows.Forms.ToolStripDropDownButton _FilterDropDownButton;
-        private System.Windows.Forms.ToolStripMenuItem _FilterGamesMenuItem;
-        private System.Windows.Forms.ToolStripMenuItem _FilterJunkMenuItem;
-        private System.Windows.Forms.ToolStripMenuItem _FilterDemosMenuItem;
-        private System.Windows.Forms.ToolStripMenuItem _FilterModsMenuItem;
-        private System.Windows.Forms.StatusStrip _PickerStatusStrip;
-        private System.Windows.Forms.ToolStripStatusLabel _DownloadStatusLabel;
-        private System.Windows.Forms.ToolStripStatusLabel _PickerStatusLabel;
-        private System.ComponentModel.BackgroundWorker _LogoWorker;
-        private System.ComponentModel.BackgroundWorker _ListWorker;
-        private System.Windows.Forms.ToolStripTextBox _SearchGameTextBox;
-        private System.Windows.Forms.ToolStripLabel _FindGamesLabel;
-
-        #endregion
     }
 }

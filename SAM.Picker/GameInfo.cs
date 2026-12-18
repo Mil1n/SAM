@@ -20,36 +20,29 @@
  *    distribution.
  */
 
+using System;
 using System.Globalization;
-using System.Windows.Forms;
 
 namespace SAM.Picker
 {
-    internal class GameInfo
+    internal sealed class GameInfo
     {
-        private string _Name;
-
-        public uint Id;
-        public string Type;
-        public int ImageIndex;
-
-        public string Name
-        {
-            get => this._Name;
-            set => this._Name = value ?? "App " + this.Id.ToString(CultureInfo.InvariantCulture);
-        }
-
-        public string ImageUrl;
-
-        public ListViewItem Item;
+        public uint Id { get; }
+        public string Type { get; set; }
+        public bool Installed { get; set; }
+        public bool Favorite { get; set; }
+        public string ImageUrl { get; set; }
+        public string Name { get; set; }
+        public string AppId => Id.ToString(CultureInfo.InvariantCulture);
 
         public GameInfo(uint id, string type)
         {
-            this.Id = id;
-            this.Type = type;
-            this.Name = null;
-            this.ImageIndex = 0;
-            this.ImageUrl = null;
+            Id = id;
+            Type = type;
+            Name = "App " + AppId;
         }
+
+        public bool Matches(string query) => Name.IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0 ||
+            AppId.StartsWith(query, StringComparison.Ordinal);
     }
 }

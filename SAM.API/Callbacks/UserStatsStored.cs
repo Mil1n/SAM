@@ -20,19 +20,11 @@
  *    distribution.
  */
 
-using System.Drawing;
-
-namespace SAM.Picker
+namespace SAM.API.Callbacks
 {
-    internal class LogoInfo
+    public class UserStatsStored : Callback<Types.UserStatsStored>
     {
-        public readonly uint Id;
-        public readonly Bitmap Bitmap;
-
-        public LogoInfo(uint id, Bitmap bitmap)
-        {
-            this.Id = id;
-            this.Bitmap = bitmap;
-        }
+        public override int Id => 1102;
+        public override bool IsServer => false;
     }
 }

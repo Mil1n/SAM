@@ -21,28 +21,34 @@
  */
 
 using System;
-using System.Windows.Forms;
 
 namespace SAM.Game.Stats
 {
-    internal class AchievementInfo
+    internal sealed class AchievementInfo
     {
-        public string Id;
-        public bool IsAchieved;
-        public DateTime? UnlockTime;
-        public int Permission;
-        public string IconNormal;
-        public string IconLocked;
-        public string Name;
-        public string Description;
-        public ListViewItem Item;
+        public AchievementDefinition Definition { get; }
+        public string Id => Definition.Id;
+        public string Name => string.IsNullOrEmpty(Definition.Name) || Definition.Name.StartsWith("#", StringComparison.Ordinal)
+            ? Id : Definition.Name;
+        public string Description => Definition.Description ?? "";
+        public bool IsProtected => (Definition.Permission & 3) != 0;
+        public bool IsAchieved { get; }
+        public bool Selected { get; private set; }
+        public bool IsModified => IsAchieved != Selected;
+        public DateTime? UnlockTime { get; }
+        public string Icon => IsAchieved || string.IsNullOrEmpty(Definition.IconLocked)
+            ? Definition.IconNormal : Definition.IconLocked;
 
-        #region public int ImageIndex;
-        public int ImageIndex
+        public AchievementInfo(AchievementDefinition definition, bool achieved, uint unlockTime)
         {
-            get => this.Item.ImageIndex;
-            set => this.Item.ImageIndex = value;
+            Definition = definition;
+            IsAchieved = Selected = achieved;
+            if (achieved && unlockTime > 0) UnlockTime = DateTimeOffset.FromUnixTimeSeconds(unlockTime).LocalDateTime;
         }
-        #endregion
+
+        public void Set(bool value)
+        {
+            if (!IsProtected) Selected = value;
+        }
     }
 }

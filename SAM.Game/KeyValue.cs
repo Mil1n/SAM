@@ -23,6 +23,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Globalization;
 using System.Linq;
 
 namespace SAM.Game
@@ -121,7 +122,7 @@ namespace SAM.Game
                 case KeyValueType.String:
                 case KeyValueType.WideString:
                 {
-                    return float.TryParse((string)this.Value, out float value) == false
+                    return float.TryParse((string)this.Value, NumberStyles.Float, CultureInfo.InvariantCulture, out float value) == false
                         ? defaultValue
                         : value;
                 }
@@ -157,9 +158,8 @@ namespace SAM.Game
                 case KeyValueType.String:
                 case KeyValueType.WideString:
                 {
-                    return int.TryParse((string)this.Value, out int value) == false
-                        ? defaultValue
-                        : value != 0;
+                    if (bool.TryParse((string)this.Value, out bool flag)) return flag;
+                    return int.TryParse((string)this.Value, out int value) ? value != 0 : defaultValue;
                 }
 
                 case KeyValueType.Int32:
@@ -221,8 +221,15 @@ namespace SAM.Game
             }
         }
 
-        public bool ReadAsBinary(Stream input)
+        public bool ReadAsBinary(Stream input) => this.ReadAsBinary(input, 0);
+
+        private bool ReadAsBinary(Stream input, int depth)
         {
+            if (depth > 64)
+            {
+                return false;
+            }
+            this.Valid = false;
             this.Children = new();
             try
             {
@@ -245,7 +252,10 @@ namespace SAM.Game
                     {
                         case KeyValueType.None:
                         {
-                            current.ReadAsBinary(input);
+                            if (!current.ReadAsBinary(input, depth + 1))
+                            {
+                                return false;
+                            }
                             break;
                         }
 
@@ -310,10 +320,10 @@ namespace SAM.Game
                     this.Children.Add(current);
                 }
 
-                this.Valid = true;
-                return input.Position == input.Length;
+                this.Valid = depth != 0 || input.Position == input.Length;
+                return this.Valid;
             }
-            catch (Exception)
+            catch (Exception ex) when (ex is IOException || ex is FormatException)
             {
                 return false;
             }

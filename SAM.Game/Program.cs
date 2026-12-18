@@ -21,8 +21,12 @@
  */
 
 using System;
+using System.ComponentModel;
 using System.Diagnostics;
+using System.Globalization;
+using System.IO;
 using System.Windows.Forms;
+using SAM.Shared;
 
 namespace SAM.Game
 {
@@ -31,86 +35,21 @@ namespace SAM.Game
         [STAThread]
         public static void Main(string[] args)
         {
-            long appId;
-
             if (args.Length == 0)
             {
-                Process.Start("SAM.Picker.exe");
+                try { Process.Start(Path.Combine(Application.StartupPath, "SAM.Picker.exe"))?.Dispose(); }
+                catch (Win32Exception ex) { Startup.Error(ex.Message); }
                 return;
             }
 
-            if (long.TryParse(args[0], out appId) == false)
+            if (!uint.TryParse(args[0], NumberStyles.None, CultureInfo.InvariantCulture, out var appId) || appId == 0)
             {
-                MessageBox.Show(
-                    "Could not parse application ID from command line argument.",
-                    "Error",
-                    MessageBoxButtons.OK,
-                    MessageBoxIcon.Error);
+                Preferences.Load();
+                Startup.Error(Preferences.L("Invalid AppID.", "Некорректный AppID."));
                 return;
             }
 
-            if (API.Steam.GetInstallPath() == Application.StartupPath)
-            {
-                MessageBox.Show(
-                    "This tool declines to being run from the Steam directory.",
-                    "Error",
-                    MessageBoxButtons.OK,
-                    MessageBoxIcon.Error);
-                return;
-            }
-
-            using (API.Client client = new())
-            {
-                try
-                {
-                    client.Initialize(appId);
-                }
-                catch (API.ClientInitializeException e)
-                {
-                    if (e.Failure == API.ClientInitializeFailure.ConnectToGlobalUser)
-                    {
-                        MessageBox.Show(
-                            "Steam is not running. Please start Steam then run this tool again.\n\n" +
-                            "If you have the game through Family Share, the game may be locked due to\n" +
-                            "the Family Share account actively playing a game.\n\n" +
-                            "(" + e.Message + ")",
-                            "Error",
-                            MessageBoxButtons.OK,
-                            MessageBoxIcon.Error);
-                    }
-                    else if (string.IsNullOrEmpty(e.Message) == false)
-                    {
-                        MessageBox.Show(
-                            "Steam is not running. Please start Steam then run this tool again.\n\n" +
-                            "(" + e.Message + ")",
-                            "Error",
-                            MessageBoxButtons.OK,
-                            MessageBoxIcon.Error);
-                    }
-                    else
-                    {
-                        MessageBox.Show(
-                            "Steam is not running. Please start Steam then run this tool again.",
-                            "Error",
-                            MessageBoxButtons.OK,
-                            MessageBoxIcon.Error);
-                    }
-                    return;
-                }
-                catch (DllNotFoundException)
-                {
-                    MessageBox.Show(
-                        "You've caused an exceptional error!",
-                        "Error",
-                        MessageBoxButtons.OK,
-                        MessageBoxIcon.Error);
-                    return;
-                }
-
-                Application.EnableVisualStyles();
-                Application.SetCompatibleTextRenderingDefault(false);
-                Application.Run(new Manager(appId, client));
-            }
+            Startup.Run(appId, client => new Manager(new SteamGame(client, appId)));
         }
     }
 }

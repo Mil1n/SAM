@@ -38,6 +38,11 @@ namespace SAM.API
 
         public void SetupFunctions(IntPtr objectAddress)
         {
+            if (objectAddress == IntPtr.Zero)
+            {
+                throw new ClientInitializeException(ClientInitializeFailure.CreateSteamClient,
+                    $"Steam interface {typeof(TNativeFunctions).Name} is unavailable.");
+            }
             this.ObjectAddress = objectAddress;
 
             var iface = (NativeClass)Marshal.PtrToStructure(

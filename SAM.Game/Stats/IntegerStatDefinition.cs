@@ -27,8 +27,6 @@ namespace SAM.Game.Stats
         public int MinValue;
         public int MaxValue;
         public int MaxChange;
-        public bool IncrementOnly;
-        public bool SetByTrustedGameServer;
         public int DefaultValue;
     }
 }

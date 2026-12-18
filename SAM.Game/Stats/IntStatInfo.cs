@@ -20,28 +20,36 @@
  *    distribution.
  */
 
+using System.Globalization;
+using static SAM.Shared.Preferences;
+
 namespace SAM.Game.Stats
 {
-    internal class IntStatInfo : StatInfo
+    internal sealed class IntStatInfo : StatInfo
     {
-        public int OriginalValue;
-        public int IntValue;
+        private readonly IntegerStatDefinition _rules;
+        private readonly int _original;
+        private int _value;
+        public override string Original => _original.ToString(CultureInfo.CurrentCulture);
+        public override string Value => _value.ToString(CultureInfo.CurrentCulture);
+        public override bool IsModified => _value != _original;
 
-        public override object Value
+        public IntStatInfo(IntegerStatDefinition definition, int value) : base(definition)
         {
-            get => this.IntValue;
-            set
-            {
-                var i = int.Parse((string)value, System.Globalization.CultureInfo.CurrentCulture);
-                if ((this.Permission & 2) != 0 &&
-                    this.IntValue != i)
-                {
-                    throw new StatIsProtectedException();
-                }
-                this.IntValue = i;
-            }
+            _rules = definition;
+            _original = _value = value;
         }
 
-        public override bool IsModified => this.IntValue != this.OriginalValue;
+        public override string TryEdit(string text)
+        {
+            if (!int.TryParse(text, NumberStyles.Integer, CultureInfo.CurrentCulture, out var value))
+                return L("Enter an integer", "Введите целое число");
+            var error = Validate(value, _original, _rules.MinValue, _rules.MaxValue, _rules.MaxChange);
+            if (error == null) _value = value;
+            return error;
+        }
+
+        public override void Discard() => _value = _original;
+        public override bool Apply(API.IUserStats client) => !IsProtected && client.SetStatValue(Id, _value);
     }
 }
