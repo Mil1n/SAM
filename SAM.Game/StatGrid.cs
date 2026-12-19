@@ -97,18 +97,31 @@ namespace SAM.Game
             return rules.Count == 0 ? "—" : string.Join("  ·  ", rules);
         }
 
+        // WinForms can end an edit without firing CellValidating when focus stays in the grid
+        // (e.g. Ctrl+S). Check the live editor before leaving the tab or reviewing the draft.
+        public bool FinishEdit()
+        {
+            if (IsCurrentCellInEditMode && CurrentCell?.ColumnIndex == ValueColumn && !CurrentCell.ReadOnly &&
+                EditingControl != null && !TryValue(CurrentRow, EditingControl.Text)) return false;
+            return EndEdit();
+        }
+
         protected override void OnCellValidating(DataGridViewCellValidatingEventArgs e)
         {
             base.OnCellValidating(e);
             if (e.Cancel || e.RowIndex < 0 || e.ColumnIndex != ValueColumn ||
                 Rows[e.RowIndex].Cells[ValueColumn].ReadOnly) return;
-            var row = Rows[e.RowIndex];
+            e.Cancel = !TryValue(Rows[e.RowIndex], e.FormattedValue?.ToString());
+        }
+
+        private bool TryValue(DataGridViewRow row, string value)
+        {
             var stat = (StatInfo)row.Tag;
-            var error = stat.TryEdit(e.FormattedValue?.ToString());
-            e.Cancel = error != null;
+            var error = stat.TryEdit(value);
             row.Cells[ValueColumn].ErrorText = error ?? "";
             row.Cells[ValueColumn].Style.ForeColor = stat.IsModified ? Warning : Accent;
             EditResult?.Invoke(error);
+            return error == null;
         }
 
         protected override void OnCellEndEdit(DataGridViewCellEventArgs e)

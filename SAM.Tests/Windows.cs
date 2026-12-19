@@ -174,9 +174,13 @@ namespace SAM.Tests
             grid.CurrentCell = grid.Rows[0].Cells[2];
             Check(grid.BeginEdit(true), "Cannot start editing");
             grid.EditingControl.Text = "3";
-            Check(!grid.EndEdit() && game.Data.Pending == 1, "Decreasing a counter should fail");
+            Check(!grid.FinishEdit() && game.Data.Pending == 1 && grid.CurrentCell.ErrorText.Length > 0 &&
+                game.Data.Statistics[0].Value == "5", "Decreasing a counter should fail");
+            Button(form, "Достижения").PerformClick();
+            Check(grid.Visible && game.Submissions == 0, "Invalid values must block leaving the editor");
             grid.EditingControl.Text = "7";
-            Check(grid.EndEdit() && game.Data.Pending == 2, "Edited value was not staged");
+            Check(grid.FinishEdit() && game.Data.Pending == 2 && game.Data.Statistics[0].Value == "7",
+                "Edited value was not staged");
             Capture(form, "stats");
             AcceptReview(form);
             Check(game.Requests == 1 && game.Submissions == 1 && !grid.Enabled);

@@ -147,7 +147,7 @@ namespace SAM.Game
 
         private void SelectTab(bool stats)
         {
-            if (_showStats && !_stats.EndEdit()) return;
+            if (_showStats && !_stats.FinishEdit()) return;
             _showStats = stats;
             _achievementsTab.Selected = !stats;
             _statsTab.Selected = stats;
@@ -223,7 +223,7 @@ namespace SAM.Game
 
         private void Reload()
         {
-            if (_request.Busy || !_stats.EndEdit()) return;
+            if (_request.Busy || !_stats.FinishEdit()) return;
             if (_data.Pending > 0 && !Confirm(L("Discard all edits and refresh from Steam?",
                 "Отменить все правки и загрузить данные из Steam?"))) return;
             LoadStats();
@@ -242,7 +242,7 @@ namespace SAM.Game
 
         private void Review()
         {
-            if (_request.Busy || !_stats.EndEdit() || _data.Pending == 0) return;
+            if (_request.Busy || !_stats.FinishEdit() || _data.Pending == 0) return;
             using var dialog = new ReviewDialog(_game.Name, _data, _ready);
             if (dialog.ShowDialog(this) != DialogResult.OK || !_ready) return;
             Send(RequestKind.Store, () => _game.Submit(_data));
@@ -263,7 +263,7 @@ namespace SAM.Game
 
         private void ResetStats()
         {
-            if (_request.Busy || !_ready || !_stats.EndEdit() || _data.Pending != 0) return;
+            if (_request.Busy || !_ready || !_stats.FinishEdit() || _data.Pending != 0) return;
             var option = MessageBox.Show(this, L("Reset all statistics. Reset achievements too?",
                 "Будет сброшена вся статистика. Сбросить и достижения?"), _game.Name,
                 MessageBoxButtons.YesNoCancel, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button3);
