@@ -12,15 +12,15 @@ permissions:
   contents: write
 
 concurrency:
-  group: publish-release-7.1.0
+  group: publish-release-7.2.0
   cancel-in-progress: false
 
 env:
-  RELEASE_VERSION: '7.1.0'
+  RELEASE_VERSION: '7.2.0'
 
 jobs:
   publish:
-    name: Build and publish 7.1.0
+    name: Build and publish 7.2.0
     if: github.repository == 'Mil1n/SAM'
     runs-on: windows-2022
 
@@ -54,7 +54,8 @@ jobs:
 
       - name: Test Release x86 without Steam
         shell: pwsh
-        run: .\SAM.Tests\bin\x86\Release\net48\SAM.Tests.exe
+        timeout-minutes: 3
+        run: .\SAM.Tests\bin\x86\Release\net48\SAM.Tests.exe --ui
 
       - name: Package portable build
         shell: pwsh
@@ -93,48 +94,37 @@ jobs:
           $hash = (Get-FileHash -LiteralPath $archivePath -Algorithm SHA256).Hash.ToLowerInvariant()
           $releaseNotesPath = Join-Path $env:RUNNER_TEMP 'release-notes.md'
           $releaseNotes = @'
-          ## 🏆 Steam Achievement Manager 7.1.0 — Mil1n Build
+          **[↓ Скачать для Windows · Download for Windows](https://github.com/Mil1n/SAM/releases/download/7.2.0/SteamAchievementManager-7.2.0.zip)**  ·  [Русская инструкция](https://github.com/Mil1n/SAM/blob/7.2.0/README.ru.md)  ·  [English guide](https://github.com/Mil1n/SAM/blob/7.2.0/README.md)
 
-          GitHub Actions built this portable Windows package from [`{COMMIT_SHORT}`](https://github.com/Mil1n/SAM/commit/{COMMIT}).
+          ## Что нового в 7.2.0
 
-          This is a modified version of [`gibbed/SteamAchievementManager` 7.0.41](https://github.com/gibbed/SteamAchievementManager/releases/tag/7.0.41), upstream commit [`de8b710`](https://github.com/gibbed/SteamAchievementManager/commit/de8b71048a0cee3c3e97cd8535e0f55ca86513e4). The 7.1 update adds English and Russian interfaces, local library discovery, change previews and verification after saving.
+          - **Открыть все** теперь рядом с кнопкой обновления в редакторе игры. Счётчик показывает число доступных правок. При поиске или фильтрации кнопка действует на видимые строки.
+          - **Бесплатно** показывает бесплатные игры и раздачи со скидкой 100%. Вставьте AppID или ссылку Steam и нажмите **+ Добавить игру**. Проверьте цену в своём регионе и подтвердите получение в магазине Steam.
+          - **Открыть всё во всех играх (Риск)** показывает список и запрашивает подтверждение. После запуска игры обрабатываются по очереди. Можно остановить очередь и скопировать отчёт.
 
-          ### 📦 Included files
+          **Первый запуск** · Распакуйте весь ZIP в отдельную папку вне папки Steam, войдите в настольный клиент Steam и запустите `SAM.Picker.exe`. Нужны Windows с поддержкой x86 и .NET Framework 4.8.
 
-          - `SAM.Picker.exe` — game selection and launcher
-          - `SAM.Game.exe` — achievement and statistics manager
-          - `SAM.API.dll` — Steam API integration
-          - `*.exe.config` — .NET Framework runtime settings
-          - `LICENSE.txt` — zlib license
-          - `git-log.txt` — source history for this build
+          > [!WARNING]
+          > Массовое открытие игнорирует фильтры библиотеки и меняет данные текущего аккаунта. Защищённые достижения и счётчики статистики пропускаются. Остановка не отменяет отправленные изменения. Некоторые правки необратимы.
 
-          ### 🚀 How to run
+          ## What's new in 7.2.0
 
-          1. Download `SteamAchievementManager-7.1.0.zip`.
-          2. Extract every file into the same folder outside the Steam installation directory.
-          3. Start Steam and sign in to your account.
-          4. Launch `SAM.Picker.exe`.
+          - **Unlock all** is next to Refresh in the game editor. The count shows eligible changes. Filtering limits the action to visible achievements.
+          - **Free games** lists free titles and 100% discounts. Paste a Steam Store link or AppID to pin a promotion. Check the regional price and claim the license in Steam Store.
+          - **Unlock across all games (Warning)** previews the queue and requires confirmation. You can stop the queue and copy a per-game report.
 
-          No installer is required.
+          **Quick start** · Extract the entire ZIP outside Steam, sign in to the desktop client and run `SAM.Picker.exe`. Requires Windows with x86 support and .NET Framework 4.8.
 
-          ### 🧰 Requirements
+          > [!WARNING]
+          > Library-wide unlocks ignore library filters and affect the signed-in Steam account. Protected achievements and statistics are skipped. Stopping cannot undo submitted changes. Some changes may be irreversible.
 
-          - Windows with x86 application support
-          - .NET Framework 4.8
-          - Steam desktop client running and signed in
-          - Network access
+          ## Проверка сборки · Build verification
 
-          ### ⚠️ Important
+          GitHub Actions built this unsigned Windows package from [`{COMMIT_SHORT}`](https://github.com/Mil1n/SAM/commit/{COMMIT}). Tests use simulated Steam responses. Live Steam integration and regional offers still need verification.
 
-          Changes are applied to the Steam account currently signed in and may not always be reversible. Use the application at your own risk.
+          **SHA-256** · `{SHA256}`
 
-          These executables are not digitally signed, so Windows SmartScreen may show an **Unknown publisher** warning. Verify the archive checksum before running it.
-
-          ### 🔐 Integrity
-
-          **SHA-256:** `{SHA256}`
-
-          Distributed under the zlib License. This project is independently maintained and is not affiliated with Valve Corporation.
+          [Changes since 7.1.0](https://github.com/Mil1n/SAM/compare/7.1.0...7.2.0) · Modified from [gibbed/SteamAchievementManager 7.0.41](https://github.com/gibbed/SteamAchievementManager/tree/de8b71048a0cee3c3e97cd8535e0f55ca86513e4) · [zlib license](https://github.com/Mil1n/SAM/blob/7.2.0/LICENSE.txt) · Independent of Valve Corporation.
           '@
 
           $releaseNotes = $releaseNotes.Trim().Replace('{COMMIT}', $env:GITHUB_SHA)
