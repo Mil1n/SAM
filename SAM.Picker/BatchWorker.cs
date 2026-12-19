@@ -1,6 +1,7 @@
 using System;
 using System.Diagnostics;
 using System.IO;
+using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
@@ -17,7 +18,8 @@ namespace SAM.Picker
         {
             var start = new ProcessStartInfo(executable, arguments)
             {
-                UseShellExecute = false, RedirectStandardInput = true, RedirectStandardOutput = true, CreateNoWindow = true
+                UseShellExecute = false, RedirectStandardInput = true, RedirectStandardOutput = true,
+                StandardOutputEncoding = Encoding.UTF8, CreateNoWindow = true
             };
             using var worker = Process.Start(start);
             bool approved = false;
@@ -37,7 +39,9 @@ namespace SAM.Picker
                     worker.StandardInput.WriteLine(approved ? "APPLY" : "STOP");
                     message = Receive(75);
                 }
-                if (!worker.WaitForExit(5000) || worker.ExitCode != 0) throw new IOException();
+                if (!worker.WaitForExit(5000)) throw new TimeoutException("Worker did not exit.");
+                if (worker.ExitCode != 0) throw new IOException($"Worker exited with code {worker.ExitCode}.");
+                if (message == null) throw new EndOfStreamException("Worker exited without a result.");
                 var result = BatchResult.Parse(message);
                 if (result.Status == Outcome.Verified && !approved) throw new InvalidDataException();
                 return result;
@@ -50,7 +54,8 @@ namespace SAM.Picker
                     worker.Kill();
                     worker.WaitForExit(5000);
                 }
-                return new BatchResult(approved ? Outcome.Unconfirmed : Outcome.Failed);
+                if (!approved) throw; // A broken helper would fail for every game. Stop the queue.
+                return new BatchResult(Outcome.Unconfirmed);
             }
         }
     }

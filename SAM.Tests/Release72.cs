@@ -123,36 +123,40 @@ namespace SAM.Tests
                 Check(failure.Steam.Calls.Count(c => c == "Store") == 1);
             }
             var output = new StringWriter();
-            BatchUnlock.Worker(new StringReader("42 0\nAPPLY\n"), output);
-            Check(output.ToString() == "");
+            BatchUnlock.Worker(new StringReader("42 0\nAPPLY\n"), output, (_, _, _) => throw new Exception());
+            Check(BatchResult.Parse(output.ToString().Trim()).Status == Outcome.Unavailable);
         }
 
         private static int FakeWorker()
         {
-            if (Console.ReadLine() != "42 17") return 1;
-            var result = BatchUnlock.Run(new BatchGame(), 17, () =>
+            BatchUnlock.Listen((id, user, approve) =>
             {
-                Console.WriteLine("READY");
-                Console.Out.Flush();
-                return Console.ReadLine() == "APPLY";
+                Check(id == 42 && user == 17, "Unexpected worker input");
+                return BatchUnlock.Run(new BatchGame(), user, approve);
             });
-            Console.WriteLine(result);
             return 0;
         }
 
         private static void WorkerProcess()
         {
-            string file = typeof(Program).Assembly.Location;
-            string args = "--fake-worker";
-            if (Type.GetType("Mono.Runtime") != null)
+            PickerResult Launch(string file, string args, uint id, bool cancel = false)
             {
-                args = "\"" + file + "\" " + args;
-                file = "mono";
+                if (Type.GetType("Mono.Runtime") != null)
+                {
+                    args = "\"" + file + "\" " + args;
+                    file = "mono";
+                }
+                return BatchWorker.Run(file, args, id, 17, new CancellationToken(cancel));
             }
-            var accepted = BatchWorker.Run(file, args, 42, 17, CancellationToken.None);
-            Check(accepted.Status == PickerOutcome.Verified && accepted.Count == 1);
-            var stopped = BatchWorker.Run(file, args, 42, 17, new CancellationToken(true));
-            Check(stopped.Status == PickerOutcome.Cancelled);
+
+            // A zero AppID exercises the shipping WinExe pipe without initializing Steam.
+            var invalid = Launch(typeof(BatchUnlock).Assembly.Location, "--batch", 0);
+            Check(invalid.Status == PickerOutcome.Unavailable, invalid.ToString());
+            string test = typeof(Program).Assembly.Location;
+            var accepted = Launch(test, "--fake-worker", 42);
+            Check(accepted.Status == PickerOutcome.Verified && accepted.Count == 1, accepted.ToString());
+            var stopped = Launch(test, "--fake-worker", 42, true);
+            Check(stopped.Status == PickerOutcome.Cancelled, stopped.ToString());
         }
 
         private sealed class StoreStub : IOfferSource

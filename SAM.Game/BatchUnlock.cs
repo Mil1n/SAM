@@ -1,6 +1,7 @@
 using System;
 using System.Globalization;
 using System.IO;
+using System.Text;
 using System.Threading;
 using SAM.API.Types;
 using SAM.Shared;
@@ -10,30 +11,49 @@ namespace SAM.Game
     internal static class BatchUnlock
     {
         // SteamAppId belongs to the process. Each instance handles one game and exits.
-        public static void Worker(TextReader input, TextWriter output)
+        internal delegate BatchResult Job(uint id, ulong user, Func<bool> approve);
+
+        public static void Listen(Job run = null)
         {
-            BatchResult result;
+            if (!Console.IsInputRedirected || !Console.IsOutputRedirected) return;
+            // Windows can prepend a byte-order mark to redirected input depending on the console code page.
+            using var input = new StreamReader(Console.OpenStandardInput(), Encoding.UTF8, true);
+            using var output = new StreamWriter(Console.OpenStandardOutput(), new UTF8Encoding(false)) { AutoFlush = true };
+            Worker(input, output, run ?? SteamJob);
+        }
+
+        internal static void Worker(TextReader input, TextWriter output, Job run)
+        {
+            var job = input.ReadLine()?.Split(' ');
+            if (job?.Length != 2 || !uint.TryParse(job[0], NumberStyles.None, CultureInfo.InvariantCulture, out uint id) ||
+                !ulong.TryParse(job[1], NumberStyles.None, CultureInfo.InvariantCulture, out ulong user) ||
+                id == 0 || user == 0)
+            {
+                output.WriteLine(new BatchResult(Outcome.Unavailable));
+                return;
+            }
+            var result = run(id, user, () =>
+            {
+                output.WriteLine("READY");
+                output.Flush();
+                return input.ReadLine() == "APPLY";
+            });
+            output.WriteLine(result);
+        }
+
+        private static BatchResult SteamJob(uint id, ulong user, Func<bool> approve)
+        {
             try
             {
-                var job = input.ReadLine()?.Split(' ');
-                if (job?.Length != 2 || !uint.TryParse(job[0], NumberStyles.None, CultureInfo.InvariantCulture, out uint id) ||
-                    !ulong.TryParse(job[1], NumberStyles.None, CultureInfo.InvariantCulture, out ulong user) ||
-                    id == 0 || user == 0) return;
                 using var client = new API.Client();
                 client.Initialize(id);
                 bool SameSession() => client.SteamUser.GetSteamId() == user && client.SteamUtils.GetAppId() == id;
-                if (!SameSession()) result = new BatchResult(Outcome.SessionChanged);
-                else if (!client.SteamApps008.IsSubscribedApp(id)) result = new BatchResult(Outcome.Unavailable);
-                else result = Run(new SteamGame(client, id), user, () =>
-                {
-                    output.WriteLine("READY");
-                    output.Flush();
-                    return input.ReadLine() == "APPLY" && SameSession() && client.SteamApps008.IsSubscribedApp(id);
-                });
+                if (!SameSession()) return new BatchResult(Outcome.SessionChanged);
+                if (!client.SteamApps008.IsSubscribedApp(id)) return new BatchResult(Outcome.Unavailable);
+                return Run(new SteamGame(client, id), user,
+                    () => approve() && SameSession() && client.SteamApps008.IsSubscribedApp(id));
             }
-            catch (Exception) { result = new BatchResult(Outcome.Failed); }
-            output.WriteLine(result);
-            output.Flush();
+            catch (Exception) { return new BatchResult(Outcome.Failed); }
         }
 
         internal static BatchResult Run(IGame game, ulong user, Func<bool> approve)
