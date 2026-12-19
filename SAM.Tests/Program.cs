@@ -5,6 +5,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using System.Text;
 using System.Xml;
 using SAM.API.Types;
@@ -18,6 +19,7 @@ namespace SAM.Tests
     internal static partial class Program
     {
         private static int _passed;
+        private static string _current;
 
         [STAThread]
         public static int Main(string[] args)
@@ -51,20 +53,31 @@ namespace SAM.Tests
                 Console.WriteLine($"{_passed} passed");
                 return 0;
             }
-            catch (Exception ex) { Console.Error.WriteLine(ex); return 1; }
+            catch (Exception ex)
+            {
+                Console.Error.WriteLine(ex);
+                if (Environment.GetEnvironmentVariable("GITHUB_ACTIONS") == "true")
+                {
+                    string detail = ex.ToString().Replace("%", "%25").Replace("\r", "%0D").Replace("\n", "%0A");
+                    Console.WriteLine($"::error title=SAM test failure::{_current} — {detail}");
+                }
+                return 1;
+            }
             finally { Directory.Delete(root, true); }
         }
 
         private static void Test(string name, Action run)
         {
+            _current = name;
             run();
             _passed++;
             Console.WriteLine("PASS  " + name);
         }
 
-        private static void Check(bool condition, string message = "Assertion failed")
+        private static void Check(bool condition, string message = "Assertion failed",
+            [CallerMemberName] string caller = "", [CallerLineNumber] int line = 0)
         {
-            if (!condition) throw new Exception(message);
+            if (!condition) throw new Exception($"{caller} line {line} — {message}");
         }
 
         private static void Throws<T>(Action body) where T : Exception
