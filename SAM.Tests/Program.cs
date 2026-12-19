@@ -22,6 +22,7 @@ namespace SAM.Tests
         [STAThread]
         public static int Main(string[] args)
         {
+            if (args.Length == 1 && args[0] == "--fake-worker") return FakeWorker();
             string root = Path.Combine(Path.GetTempPath(), "SAM-tests-" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(root);
             Preferences.DirectoryPath = Picker::SAM.Shared.Preferences.DirectoryPath = root;
@@ -41,6 +42,11 @@ namespace SAM.Tests
                 Test("Local Steam libraries and manifest IDs", Installed);
                 Test("Catalog validation, DTD rejection and duplicates", ParseCatalog);
                 Test("Settings persistence and cached catalog", Cache);
+                Test("Store links, search markup, deduplication and free weekends", Offers);
+                Test("Free games, full discounts, paid offers and missing prices", ManualPrices);
+                Test("Batch scope, protected rows, matching callbacks and verification", BatchSuccess);
+                Test("Batch account changes, cancellation and unconfirmed writes", BatchFailures);
+                Test("Isolated worker process, approval and cancellation", WorkerProcess);
                 if (args.Contains("--ui")) RunUi();
                 Console.WriteLine($"{_passed} passed");
                 return 0;

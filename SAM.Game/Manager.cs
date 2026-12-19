@@ -151,8 +151,8 @@ namespace SAM.Game
             _showStats = stats;
             _achievementsTab.Selected = !stats;
             _statsTab.Selected = stats;
-            _stats.Visible = _agreement.Visible = stats;
-            _search.Visible = _list.Visible = _bulk.Visible = !stats;
+            _stats.Visible = _agreement.Visible = _reset.Visible = stats;
+            _search.Visible = _list.Visible = _unlock.Visible = _bulk.Visible = !stats;
             foreach (var filter in _filters) filter.Visible = !stats;
             Filter(false);
         }
@@ -202,6 +202,10 @@ namespace SAM.Game
             _reload.Enabled = idle;
             _list.Enabled = _stats.Enabled = _agreement.Enabled = editable;
             _reset.Enabled = editable && count == 0 && !_stats.IsCurrentCellDirty;
+            int eligible = _visible.Count(a => !a.IsProtected && !a.Selected);
+            _unlock.Enabled = editable && eligible > 0;
+            _unlock.Text = (_filter == AchievementFilter.All && string.IsNullOrWhiteSpace(_search.Input.Text)
+                ? L("Unlock all", "Открыть все") : L("Unlock visible", "Открыть видимые")) + $"   {eligible}";
             _bulk.Enabled = editable && _visible.Any(a => !a.IsProtected);
             _discard.Enabled = _store.Enabled = idle && (count > 0 || _stats.IsCurrentCellDirty);
             _achievementsTab.Text = L("Achievements", "Достижения") + $"   {_data.Achievements.Count}";

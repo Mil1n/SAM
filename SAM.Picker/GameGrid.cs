@@ -84,15 +84,19 @@ namespace SAM.Picker
 
             Label(g, game.Name, Strong, Ink, new Rectangle(card.X + Px(14), art.Bottom + Px(7),
                 card.Width - Px(58), Px(23)));
-            Label(g, "AppID " + game.AppId, Small, Muted, new Rectangle(card.X + Px(14),
+            bool offer = game.Offer != OfferKind.None;
+            string detail = offer ? L("View on Steam ↗", "Получить в Steam ↗") : "AppID " + game.AppId;
+            Label(g, detail, Small, offer ? Accent : Muted, new Rectangle(card.X + Px(14),
                 art.Bottom + Px(30), card.Width - Px(55), Px(23)));
-            if (game.Installed)
+            if (game.Installed || offer)
             {
-                string text = L("Installed", "На диске");
+                bool promo = game.Offer == OfferKind.Giveaway;
+                string text = promo ? L("−100%  ·  Giveaway", "−100%  ·  Раздача") :
+                    offer ? L("Free", "Бесплатно") : L("Installed", "На диске");
                 int labelWidth = TextRenderer.MeasureText(g, text, Small).Width + Px(12);
                 var pos = new Rectangle(art.X + Px(9), art.Y + Px(8), labelWidth, Px(22));
                 Box(g, pos, 6, Hex(0x10232c));
-                Label(g, text, Small, Hex(0x88f2ce), pos, TextFormatFlags.HorizontalCenter);
+                Label(g, text, Small, promo ? Hex(0xffc362) : Hex(0x88f2ce), pos, TextFormatFlags.HorizontalCenter);
             }
             DrawStar(g, card.Right - Px(26), art.Bottom + Px(27), game.Favorite);
         }

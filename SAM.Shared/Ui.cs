@@ -91,7 +91,7 @@ namespace SAM.Shared
         }
     }
 
-    internal enum ButtonKind { Normal, Tab, Primary, Danger }
+    internal enum ButtonKind { Normal, Tab, Primary, Danger, Risk }
 
     internal sealed class ActionButton : Button
     {
@@ -122,10 +122,10 @@ namespace SAM.Shared
             bool primary = Enabled && Kind == ButtonKind.Primary;
             var fill = primary ? Ui.Accent : Selected ? Ui.Tint : _hot && Enabled ? Ui.Hover :
                 Kind == ButtonKind.Tab ? Parent.BackColor : Ui.Card;
-            var text = !Enabled ? Ui.Muted : primary ? Ui.Page : Selected ? Ui.Accent :
+            var text = !Enabled ? Ui.Muted : Kind == ButtonKind.Risk ? Ui.Warning : primary ? Ui.Page : Selected ? Ui.Accent :
                 Kind == ButtonKind.Danger ? Ui.Danger : Kind == ButtonKind.Tab && !_hot ? Ui.Muted : Ui.Ink;
             Ui.Box(g, ClientRectangle, 8, fill, Focused && ShowFocusCues ? Ui.Accent :
-                Kind == ButtonKind.Normal && !Selected ? Ui.Line : (Color?)null);
+                Kind == ButtonKind.Risk && Enabled ? Ui.Warning : Kind == ButtonKind.Normal && !Selected ? Ui.Line : (Color?)null);
             Ui.Label(g, Text, Font, text, ClientRectangle, TextFormatFlags.HorizontalCenter);
         }
     }

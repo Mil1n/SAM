@@ -18,7 +18,7 @@ namespace SAM.Game
         private readonly ContextMenuStrip _actions = new();
         private readonly ActionButton[] _filters = new ActionButton[4];
         private readonly Label _status = new() { TextAlign = ContentAlignment.MiddleLeft, AutoEllipsis = true };
-        private ActionButton _achievementsTab, _statsTab, _bulk, _reload, _store, _discard, _reset;
+        private ActionButton _achievementsTab, _statsTab, _unlock, _bulk, _reload, _store, _discard, _reset;
 
         private void InitializeComponent()
         {
@@ -30,7 +30,7 @@ namespace SAM.Game
             ForeColor = Ink;
             Font = Body;
             StartPosition = FormStartPosition.CenterScreen;
-            Text = _game.Name + "   ·   Steam Achievement Manager 7.1";
+            Text = _game.Name + "   ·   Steam Achievement Manager 7.2";
             Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
             MinimumSize = new Size(Px(870), Px(570));
             ClientSize = new Size(Math.Min(Px(1030), Screen.PrimaryScreen.WorkingArea.Width - Px(24)),
@@ -50,8 +50,8 @@ namespace SAM.Game
             _reset = new ActionButton(L("Reset stats", "Сбросить данные"), ResetStats, ButtonKind.Danger);
             _store = new ActionButton("", Review, ButtonKind.Primary);
             _discard = new ActionButton(L("Discard", "Отменить"), Discard);
-            _bulk = new ActionButton(L("Visible items  ▾", "По фильтру  ▾"), () => _actions.Show(_bulk, 0, _bulk.Height));
-            _actions.Items.Add(L("Unlock visible", "Открыть видимые"), null, (_, __) => SetVisible(true));
+            _unlock = new ActionButton("", () => SetVisible(true), ButtonKind.Primary);
+            _bulk = new ActionButton(L("More  ▾", "Ещё  ▾"), () => _actions.Show(_bulk, 0, _bulk.Height));
             _actions.Items.Add(L("Lock visible", "Закрыть видимые"), null, (_, __) => SetVisible(false));
             _actions.Items.Add(L("Invert visible", "Инвертировать видимые"), null, (_, __) => SetVisible(null));
             var names = new[] { L("All", "Все"), L("Locked", "Закрытые"), L("Unlocked", "Открытые"), L("Edited", "Изменены") };
@@ -81,7 +81,7 @@ namespace SAM.Game
                 if (e.Control && e.KeyCode == Keys.S) { Review(); e.SuppressKeyPress = true; }
                 if (e.KeyCode == Keys.F5) Reload();
             };
-            Controls.AddRange(new Control[] { _achievementsTab, _statsTab, _reload, _reset, _search, _bulk,
+            Controls.AddRange(new Control[] { _achievementsTab, _statsTab, _reload, _reset, _search, _unlock, _bulk,
                 _list, _agreement, _stats, _status, _discard, _store });
             Controls.AddRange(_filters);
             Resize += (_, __) => LayoutEditor();
@@ -95,6 +95,7 @@ namespace SAM.Game
             int w = Units(ClientSize.Width), h = Units(ClientSize.Height);
             Place(_achievementsTab, 30, 94, 186, 36);
             Place(_statsTab, 222, 94, 176, 36);
+            Place(_unlock, w - 386, 94, 224, 36);
             Place(_reset, w - 334, 94, 172, 36);
             Place(_reload, w - 150, 94, 120, 36);
             Place(_search, 30, 148, w - 614, 40);

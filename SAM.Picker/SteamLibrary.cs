@@ -9,6 +9,7 @@ namespace SAM.Picker
     {
         event Action<uint> DataChanged;
         void Poll();
+        ulong User { get; }
         bool Owns(uint id);
         void ReadDetails(GameInfo game);
         HashSet<uint> Installed();
@@ -33,6 +34,7 @@ namespace SAM.Picker
         }
 
         public void Poll() => _client.RunCallbacks(false);
+        public ulong User => _client.SteamUser.GetSteamId();
         public bool Owns(uint id) => _client.SteamApps008.IsSubscribedApp(id);
         public HashSet<uint> Installed() => Catalog.Installed(API.Steam.GetInstallPath());
         public Dictionary<uint, string> Cached()

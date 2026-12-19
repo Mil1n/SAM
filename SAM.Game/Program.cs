@@ -35,6 +35,15 @@ namespace SAM.Game
         [STAThread]
         public static void Main(string[] args)
         {
+            if (args.Length == 1 && args[0] == "--batch")
+            {
+                if (!Console.IsInputRedirected || !Console.IsOutputRedirected) return;
+                using var input = new StreamReader(Console.OpenStandardInput(), System.Text.Encoding.ASCII);
+                using var output = new StreamWriter(Console.OpenStandardOutput(), System.Text.Encoding.ASCII);
+                BatchUnlock.Worker(input, output);
+                return;
+            }
+
             if (args.Length == 0)
             {
                 try { Process.Start(Path.Combine(Application.StartupPath, "SAM.Picker.exe"))?.Dispose(); }

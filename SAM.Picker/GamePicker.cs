@@ -36,7 +36,7 @@ using static SAM.Shared.Preferences;
 
 namespace SAM.Picker
 {
-    internal enum LibraryView { All, Local, Favorites }
+    internal enum LibraryView { All, Local, Favorites, Free }
 
     internal partial class GamePicker : Form
     {
@@ -50,10 +50,14 @@ namespace SAM.Picker
         private bool _dirty;
         private bool _offline;
         private bool _loading;
+        private ulong _owner;
 
-        public GamePicker(IGameLibrary library)
+        public GamePicker(IGameLibrary library, IOfferSource store = null)
         {
             _library = library;
+            _store = store ?? new StoreOffers();
+            foreach (var id in Read("offers").Split(','))
+                if (uint.TryParse(id, out uint value) && value != 0) _tracked.Add(value);
             foreach (var id in Read("favorites").Split(','))
                 if (uint.TryParse(id, out uint value)) _favoritesIds.Add(value);
 
@@ -75,6 +79,7 @@ namespace SAM.Picker
             try
             {
                 _library.Poll();
+                if (InStore && !_fetching && !_checking && DateTime.UtcNow >= _nextRefresh) LoadOffers();
                 if (_dirty) { _dirty = false; Filter(false); }
             }
             catch (Exception ex)
@@ -89,18 +94,18 @@ namespace SAM.Picker
             if (_loading) return;
             var token = _stop.Token;
             _loading = true;
-            _refresh.Enabled = false;
             _offline = false;
             _games.Clear();
             Filter(true);
             try
             {
+                _owner = _library.User;
                 var installed = await Task.Run(_library.Installed, token);
                 token.ThrowIfCancellationRequested();
                 var checkedIds = new HashSet<uint>();
                 var existing = await Task.Run(_library.Cached, token);
                 token.ThrowIfCancellationRequested();
-                var local = installed.Union(_favoritesIds).ToDictionary(id => id,
+                var local = installed.Union(_favoritesIds).Union(_tracked).Union(_visited).ToDictionary(id => id,
                     id => existing.TryGetValue(id, out var type) ? type : "normal");
                 await Check(local);
                 Filter(false);
@@ -145,7 +150,7 @@ namespace SAM.Picker
                             Filter(false);
                             display.Restart();
                         }
-                        _status.Text = L("Checking library", "Проверка библиотеки") + $"   {checkedCount:N0} / {list.Count:N0}";
+                        if (!InStore) _status.Text = L("Checking library", "Проверка библиотеки") + $"   {checkedCount:N0} / {list.Count:N0}";
                         await Task.Delay(1, token);
                         slice.Restart();
                     }
@@ -165,13 +170,39 @@ namespace SAM.Picker
                 if (!token.IsCancellationRequested)
                 {
                     _loading = false;
-                    _refresh.Enabled = true;
                     Filter(false);
                 }
             }
         }
 
-        private void SelectView(LibraryView view) { _view = view; Filter(true); }
+        private void Reload()
+        {
+            if (InStore) LoadOffers();
+            else LoadGames();
+        }
+
+        private void SelectView(LibraryView view)
+        {
+            bool storeChanged = InStore != (view == LibraryView.Free);
+            _view = view;
+            if (storeChanged)
+            {
+                string previous = _search.Input.Text;
+                _search.Input.Text = _otherQuery;
+                _otherQuery = previous;
+                ViewLabels();
+                LayoutPicker();
+            }
+            if (InStore && DateTime.UtcNow >= _nextRefresh) LoadOffers();
+            Filter(true);
+        }
+
+        private void ViewLabels()
+        {
+            _typeMenu.Text = InStore ? L("Steam Store ↗", "Магазин ↗") : L("Game types  ▾", "Типы игр  ▾");
+            _search.Hint = InStore ? L("Search, or paste a Steam store link / AppID to add", "Поиск или добавление по ссылке Steam / AppID")
+                : L("Search by name or enter an AppID", "Найти игру по названию или ввести AppID");
+        }
 
         private void Filter(bool reset)
         {
@@ -179,6 +210,12 @@ namespace SAM.Picker
             _all.Selected = _view == LibraryView.All;
             _local.Selected = _view == LibraryView.Local;
             _favorites.Selected = _view == LibraryView.Favorites;
+            _free.Selected = InStore;
+            _batch.Visible = !InStore;
+            _batch.Enabled = !_loading && _games.Values.Any(game => game.Type == "normal");
+            _refresh.Enabled = InStore ? !_fetching && !_checking : !_loading;
+            if (InStore) { FilterOffers(query, reset); return; }
+            _open.Text = L("Achievements", "Достижения");
             _visible = _games.Values.Where(game => (_view != LibraryView.Local || game.Installed)
                 && (_view != LibraryView.Favorites || game.Favorite)
                 && _allowed.Contains(game.Type == "normal" || game.Type == "demo" || game.Type == "mod" ? game.Type : "junk")
@@ -188,13 +225,14 @@ namespace SAM.Picker
             _grid.ShowGames(_visible, reset);
             _count.Text = L($"Showing {_visible.Count} of {_games.Count}", $"Показано {_visible.Count} из {_games.Count}");
             _status.Text = _loading ? L("Checking library…", "Проверка библиотеки…") :
-                _offline ? L("Catalog offline · Showing local and cached games", "Каталог недоступен · Игры с диска и из кеша") :
-                L("Enter   Open game      Space   Favorite      Ctrl+F   Search", "Enter   Открыть      Пробел   В избранное      Ctrl+F   Поиск");
+                _offline ? L("Catalog offline · Local data", "Каталог недоступен · Кеш") :
+                L("Space   Favorite     Ctrl+F   Search", "Пробел   В избранное     Ctrl+F   Поиск");
             _open.Enabled = _visible.Count > 0 || uint.TryParse(query, out _);
         }
 
         private void ToggleFavorite(GameInfo game)
         {
+            if (InStore) { Track(game, !game.Favorite); Filter(false); return; }
             game.Favorite = !game.Favorite;
             if (game.Favorite) _favoritesIds.Add(game.Id);
             else _favoritesIds.Remove(game.Id);
@@ -221,8 +259,31 @@ namespace SAM.Picker
             if (!Write(key, value)) _status.Text = L("Settings could not be saved", "Не удалось сохранить настройки");
         }
 
+        private void ShowBatch()
+        {
+            if (_loading || InStore) return;
+            if (_owner == 0 || _owner != _library.User)
+            {
+                MessageBox.Show(this, L("Steam account changed. Refresh your library.", "Аккаунт Steam изменился. Обновите библиотеку."),
+                    Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+            var games = BatchDialog.Candidates(_games.Values);
+            if (games.Length == 0) return;
+            using var dialog = new BatchDialog(games, _owner, _offline, BatchWorker.Start);
+            dialog.ShowDialog(this);
+        }
+
         private void OpenSelected()
         {
+            if (InStore)
+            {
+                if (_checking) return;
+                if (StoreOffers.TryAppId(_search.Input.Text, out uint appId) &&
+                    (!_tracked.Contains(appId) || !_offers.ContainsKey(appId))) AddOffer(appId);
+                else if (_grid.Current >= 0) Open(_visible[_grid.Current]);
+                return;
+            }
             if (uint.TryParse(_search.Input.Text.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out uint id))
                 Open(new GameInfo(id, "normal"));
             else if (_grid.Current >= 0) Open(_visible[_grid.Current]);
@@ -230,6 +291,7 @@ namespace SAM.Picker
 
         private void Open(GameInfo game)
         {
+            if (game.Offer != OfferKind.None) { OpenStore(game.Id); return; }
             if (game.Id == 0 || !_library.Owns(game.Id))
             {
                 MessageBox.Show(this, L("This game is unavailable on the current account.",
