@@ -30,6 +30,7 @@ namespace SAM.Picker
         public uint Id { get; }
         public string Type { get; set; }
         public OfferKind Offer { get; set; }
+        public bool HasCards { get; set; }
         public bool Installed { get; set; }
         public bool Favorite { get; set; }
         public string ImageUrl { get; set; }

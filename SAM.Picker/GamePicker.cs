@@ -36,7 +36,7 @@ using static SAM.Shared.Preferences;
 
 namespace SAM.Picker
 {
-    internal enum LibraryView { All, Local, Favorites, Free }
+    internal enum LibraryView { All, Local, Favorites, Free, Cards }
 
     internal partial class GamePicker : Form
     {
@@ -47,6 +47,8 @@ namespace SAM.Picker
         private readonly CancellationTokenSource _stop = new();
         private List<GameInfo> _visible = new();
         private LibraryView _view;
+        private bool InCards => _view == LibraryView.Cards;
+        private bool _knownCardsOnly;
         private bool _dirty;
         private bool _offline;
         private bool _loading;
@@ -190,9 +192,9 @@ namespace SAM.Picker
                 string previous = _search.Input.Text;
                 _search.Input.Text = _otherQuery;
                 _otherQuery = previous;
-                ViewLabels();
                 LayoutPicker();
             }
+            ViewLabels();
             if (InStore && DateTime.UtcNow >= _nextRefresh) LoadOffers();
             Filter(true);
         }
@@ -211,10 +213,28 @@ namespace SAM.Picker
             _local.Selected = _view == LibraryView.Local;
             _favorites.Selected = _view == LibraryView.Favorites;
             _free.Selected = InStore;
-            _batch.Visible = !InStore;
+            _cards.Selected = _badges.Visible = _inventory.Visible = InCards;
+            _batch.Visible = !InStore && !InCards;
+            _typeMenu.Selected = InCards && _knownCardsOnly;
             _batch.Enabled = !_loading && _games.Values.Any(game => game.Type == "normal");
             _refresh.Enabled = InStore ? !_fetching && !_checking : !_loading;
             if (InStore) { FilterOffers(query, reset); return; }
+            if (InCards)
+            {
+                _open.Text = L("Trading cards", "Открыть карточки");
+                _typeMenu.Text = L("With cards", "С карточками");
+                _visible = _games.Values.Where(game => game.Type == "normal" && (!_knownCardsOnly || game.HasCards) &&
+                    game.Matches(query)).OrderByDescending(game => game.AppId == query).ThenByDescending(game => game.HasCards)
+                    .ThenBy(game => game.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
+                _grid.EmptyText = _loading ? L("Checking library…", "Проверка библиотеки…") :
+                    L("No matches. Clear the search or disable With cards.",
+                        "Нет совпадений. Очистите поиск или отключите фильтр «С карточками».");
+                _grid.ShowGames(_visible, reset, true);
+                _count.Text = L($"With cards  ·  {_visible.Count(g => g.HasCards)}", $"С карточками  ·  {_visible.Count(g => g.HasCards)}");
+                _status.Text = L("See Badges for remaining card drops", "Остаток выпадений — в значках Steam");
+                _open.Enabled = _visible.Count > 0;
+                return;
+            }
             _open.Text = L("Achievements", "Достижения");
             _visible = _games.Values.Where(game => (_view != LibraryView.Local || game.Installed)
                 && (_view != LibraryView.Favorites || game.Favorite)
@@ -284,6 +304,11 @@ namespace SAM.Picker
                 else if (_grid.Current >= 0) Open(_visible[_grid.Current]);
                 return;
             }
+            if (InCards)
+            {
+                if (_grid.Current >= 0) Open(_visible[_grid.Current]);
+                return;
+            }
             if (uint.TryParse(_search.Input.Text.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out uint id))
                 Open(new GameInfo(id, "normal"));
             else if (_grid.Current >= 0) Open(_visible[_grid.Current]);
@@ -292,10 +317,17 @@ namespace SAM.Picker
         private void Open(GameInfo game)
         {
             if (game.Offer != OfferKind.None) { OpenStore(game.Id); return; }
-            if (game.Id == 0 || !_library.Owns(game.Id))
+            if (game.Id == 0 || !_library.Owns(game.Id) || InCards && (_owner == 0 || _owner != _library.User))
             {
                 MessageBox.Show(this, L("This game is unavailable on the current account.",
                     "Игра недоступна на текущем аккаунте."), Text, MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+
+            if (InCards)
+            {
+                using var dialog = new CardDialog(game, _owner, _library, Visit, CardInventory.Read, CardWorker.Start);
+                dialog.ShowDialog(this);
                 return;
             }
 

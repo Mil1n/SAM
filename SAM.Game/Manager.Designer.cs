@@ -30,7 +30,7 @@ namespace SAM.Game
             ForeColor = Ink;
             Font = Body;
             StartPosition = FormStartPosition.CenterScreen;
-            Text = _game.Name + "   ·   Steam Achievement Manager 7.2";
+            Text = _game.Name + "   ·   Steam Achievement Manager 7.3";
             Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
             MinimumSize = new Size(Px(870), Px(570));
             ClientSize = new Size(Math.Min(Px(1030), Screen.PrimaryScreen.WorkingArea.Width - Px(24)),

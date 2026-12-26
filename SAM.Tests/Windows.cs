@@ -23,7 +23,7 @@ namespace SAM.Tests
         {
             public event Action<uint> DataChanged;
             public void Poll() { }
-            public ulong User => 17;
+            public ulong User { get; set; } = 17;
             public bool Owns(uint id) => id != 50;
             public HashSet<uint> Installed() => new() { 1, 2, 6, 8, 10 };
             public Dictionary<uint, string> Cached() => Enumerable.Range(1, 28).Append(50).ToDictionary(i => (uint)i, i => "normal");
@@ -35,6 +35,7 @@ namespace SAM.Tests
 
             public void ReadDetails(GameInfo game)
             {
+                game.HasCards = game.Id == 3 || game.Id == 6;
                 var names = new[] { "Amber Isles", "Arrowhead", "Blue Horizon", "Clockwork", "Deep Woods",
                     "Evergreen", "Firefly", "High Tides", "Iron Skies", "Lunar Echo", "Meridian", "Northwind" };
                 game.Name = game.Id <= names.Length ? names[game.Id - 1] : $"Voyage {game.Id}";
@@ -77,6 +78,8 @@ namespace SAM.Tests
             Test("Library offline, favorites, themes and localization", LibraryWindow);
             Test("Store tab, manual promotion, expiry and offline fallback", StoreWindow);
             Test("Batch confirmation, progress and stop", BatchWindow);
+            Test("Trading card tab, filters and store separation", CardTab);
+            Test("Steam launch, inventory delta, consent and manual stop", CardWindow);
             Test("Unlock button stages only eligible visible rows", UnlockButton);
             Test("Editor search, grid changes, confirmation, errors and reload", EditorWindow);
         }

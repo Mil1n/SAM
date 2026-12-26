@@ -3,7 +3,7 @@
 </h1>
 
 <p align="center">
-  <strong>Manage Steam achievements and statistics and discover free games on Windows.</strong>
+  <strong>Manage Steam achievements, track trading cards and discover free games on Windows.</strong>
 </p>
 
 <p align="center">
@@ -11,6 +11,7 @@
   <a href="https://github.com/Mil1n/SAM/releases/download/7.2.0/SteamAchievementManager-7.2.0.zip"><strong>↓ Download 7.2.0 · ZIP</strong></a> &nbsp;·&nbsp;
   <a href="https://github.com/Mil1n/SAM/releases/tag/7.2.0">Release and SHA-256</a> &nbsp;·&nbsp;
   <a href="#quick-start">Quick start</a> &nbsp;·&nbsp;
+  <a href="#steam-trading-cards">Cards</a> &nbsp;·&nbsp;
   <a href="#free-games-and-giveaways">Giveaways</a> &nbsp;·&nbsp;
   <a href="#library-wide-unlocks">All games</a> &nbsp;·&nbsp;
   <a href="#build">Build</a> &nbsp;·&nbsp;
@@ -25,12 +26,16 @@
 | :--- | :--- |
 | [![Eight game cards with installed badges and favorite stars](docs/images/library-en.png)](docs/images/library-en.png) | [![Blue Horizon with two of four achievements unlocked and one pending unlock](docs/images/editor-en.png)](docs/images/editor-en.png) |
 
-<p align="center"><em>SAM 7.2 · All screenshots use fictional games and sample data. Select an image to enlarge it.</em></p>
+<p align="center"><em>SAM 7.3 · All screenshots use fictional games and sample data. Select an image to enlarge it.</em></p>
 
-### New in 7.2
+> [!NOTE]
+> **The Cards tab is available in 7.3 on `master`.** [Build this revision](#build) to try it. The 7.2.0 download above predates trading card support.
+
+### Features
 
 | Task | Where to go | What to expect |
 | --- | --- | --- |
+| Get Steam trading cards | **Cards → Trading cards** | Check the game badge, choose a mode and track inventory changes. |
 | Unlock achievements in a game | **Achievements → Unlock all** | The button shows the number of eligible changes. Filtering limits the action to visible rows. |
 | Find a giveaway | **Free games** | Gold labels identify 100% discounts. Add a game by store link or AppID. |
 | Process your library | **Unlock across all games (Warning)** | Review the list of games first. SAM starts sending changes to Steam after confirmation. |
@@ -70,6 +75,26 @@ In the screenshots, two of four achievements are already unlocked. Selecting **O
 Enable editing on the **Statistics** tab and edit the **Value** column. Use your Windows decimal separator. The editor checks the game's declared range, maximum change and increase-only rules. Protected and trusted-server values stay read-only. Steam may apply additional restrictions.
 
 </details>
+
+## Steam Trading Cards
+
+| Library · Card support | Game · Session and inventory |
+| :--- | :--- |
+| [![Cards tab with games that support Steam Trading Cards](docs/images/cards-en.png)](docs/images/cards-en.png) | [![Two launch options, session duration and inventory check](docs/images/session-en.png)](docs/images/session-en.png) |
+
+1. Open **Cards**. SAM lists games with known card support first. Select **With cards** to hide games with missing support data.
+2. Select a game and open **Badge** to check your remaining drops. A game can support cards even after you have used all your drops.
+3. Select **Check inventory** to record the initial number of regular and foil cards for this window. Optionally enable automatic checks every three minutes.
+4. Select **Play** to start the game through Steam. If the game is missing from your computer, **Launch in Steam** may prompt you to install it.
+
+### Timed background session
+
+Choose 30 minutes or 1, 2 or 4 hours. Acknowledge the risk and press **Start session**. SAM keeps the selected game active in Steam without launching the game itself. Press **Stop** or close the window to end the session. It also ends when time runs out, the account changes or access is lost. Closing SAM leaves separately launched games running.
+
+> [!WARNING]
+> A background session may increase playtime, affect refund eligibility and put your account at risk. Review the [Steam Subscriber Agreement](https://store.steampowered.com/subscriber_agreement/). Steam controls the timing and number of drops. Existing drop limits still apply.
+
+**Reading the counter.** At your request, SAM checks the public Steam Community inventory for the signed-in SteamID. Changes since the first check include purchases, trades and other item transfers. SAM needs no password or API key. If the inventory is private or unavailable, automatic checks pause. Use **Inventory** to check your items in the Steam client.
 
 ## Free games and giveaways
 
@@ -169,14 +194,14 @@ The solution targets x86 for the native Steam client bindings. It also runs on 6
 <summary><strong>Run the tests without Steam</strong></summary>
 
 ```powershell
-# 18 offline checks
+# 22 offline checks
 .\SAM.Tests\bin\x86\Release\net48\SAM.Tests.exe
 
-# The same checks plus five window tests in a graphical session
+# The same checks plus seven window tests in a graphical session
 .\SAM.Tests\bin\x86\Release\net48\SAM.Tests.exe --ui
 ```
 
-The tests use temporary settings and simulated Steam responses. They cover schema parsing, filters, statistic rules, failed saves, callback matching and read-back verification. Other checks cover sale prices, account changes and worker communication. Live store offers and Steam writes still require verification on Windows.
+The tests use temporary settings and simulated Steam responses. They cover schema parsing, filters, statistic rules, failed saves, callback matching and read-back verification. Other checks cover sale prices, card counts, timers, account changes and worker communication. Live card drops, store offers and Steam writes still require verification on Windows.
 
 </details>
 
@@ -185,8 +210,8 @@ The tests use temporary settings and simulated Steam responses. They cover schem
 
 | Directory | Responsibility |
 | --- | --- |
-| [SAM.Picker](SAM.Picker/) | Library discovery, store offers, the queue and game launch |
-| [SAM.Game](SAM.Game/) | Achievement and statistic models, schema parsing, review and saving |
+| [SAM.Picker](SAM.Picker/) | Library discovery, cards, inventory, store offers and the queue |
+| [SAM.Game](SAM.Game/) | Achievements, statistics, schema parsing and background sessions |
 | [SAM.API](SAM.API/) | Steam client bindings and callbacks |
 | [SAM.Shared](SAM.Shared/) | Shared controls, preferences, downloads and artwork |
 | [SAM.Tests](SAM.Tests/) | Offline tests and simulated window sessions |

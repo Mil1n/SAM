@@ -35,11 +35,13 @@ namespace SAM.Picker
     {
         private List<GameInfo> _items = new();
         private int _width;
+        private bool _cards;
         public event Action<GameInfo> OpenGame;
         public event Action<GameInfo> ToggleFavorite;
 
-        public void ShowGames(List<GameInfo> games, bool reset)
+        public void ShowGames(List<GameInfo> games, bool reset, bool cards = false)
         {
+            _cards = cards;
             _items = games;
             SetCount(_items.Count, reset);
         }
@@ -85,14 +87,16 @@ namespace SAM.Picker
             Label(g, game.Name, Strong, Ink, new Rectangle(card.X + Px(14), art.Bottom + Px(7),
                 card.Width - Px(58), Px(23)));
             bool offer = game.Offer != OfferKind.None;
-            string detail = offer ? L("View on Steam ↗", "Получить в Steam ↗") : "AppID " + game.AppId;
+            string detail = offer ? L("View on Steam ↗", "Получить в Steam ↗") :
+                _cards && !game.HasCards ? L("Support unknown", "Нет данных о картах") : "AppID " + game.AppId;
             Label(g, detail, Small, offer ? Accent : Muted, new Rectangle(card.X + Px(14),
                 art.Bottom + Px(30), card.Width - Px(55), Px(23)));
-            if (game.Installed || offer)
+            if (game.Installed || offer || _cards && game.HasCards)
             {
                 bool promo = game.Offer == OfferKind.Giveaway;
                 string text = promo ? L("−100%  ·  Giveaway", "−100%  ·  Раздача") :
-                    offer ? L("Free", "Бесплатно") : L("Installed", "На диске");
+                    offer ? L("Free", "Бесплатно") : _cards && game.HasCards ? L("Trading cards", "С карточками") :
+                    L("Installed", "На диске");
                 int labelWidth = TextRenderer.MeasureText(g, text, Small).Width + Px(12);
                 var pos = new Rectangle(art.X + Px(9), art.Y + Px(8), labelWidth, Px(22));
                 Box(g, pos, 6, Hex(0x10232c));

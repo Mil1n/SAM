@@ -50,6 +50,8 @@ namespace SAM.Picker
         {
             string Read(string key) => _client.SteamApps001.GetAppData(game.Id, key);
             game.Name = Read("name") ?? "App " + game.AppId;
+            // Steam Store category 29 marks games with Steam Trading Cards. It does not tell us the remaining drops.
+            game.HasCards = Read("category/category_29") == "1" || Read("common/category/category_29") == "1";
             var capsule = Read("small_capsule/" + _language);
             if (string.IsNullOrEmpty(capsule) && _language != "english") capsule = Read("small_capsule/english");
             if (!string.IsNullOrEmpty(capsule))

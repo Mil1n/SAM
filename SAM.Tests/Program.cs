@@ -25,6 +25,7 @@ namespace SAM.Tests
         public static int Main(string[] args)
         {
             if (args.Length == 1 && args[0] == "--fake-worker") return FakeWorker();
+            if (args.Length == 1 && args[0] == "--fake-cards") return FakeCards();
             string root = Path.Combine(Path.GetTempPath(), "SAM-tests-" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(root);
             Preferences.DirectoryPath = Picker::SAM.Shared.Preferences.DirectoryPath = root;
@@ -49,6 +50,10 @@ namespace SAM.Tests
                 Test("Batch scope, protected rows, matching callbacks and verification", BatchSuccess);
                 Test("Batch account changes, cancellation and unconfirmed writes", BatchFailures);
                 Test("Isolated worker process, approval and cancellation", WorkerProcess);
+                Test("Card inventory pagination, game tags, duplicates and foil cards", InventoryCount);
+                Test("Unavailable, empty and partial card inventories", InventoryErrors);
+                Test("Card session timeout, stop, account change and invalid input", CardLifetime);
+                Test("Card worker startup and shutdown through the process pipe", CardProcess);
                 if (args.Contains("--ui")) RunUi();
                 Console.WriteLine($"{_passed} passed");
                 return 0;

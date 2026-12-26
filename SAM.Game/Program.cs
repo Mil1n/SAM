@@ -35,6 +35,12 @@ namespace SAM.Game
         [STAThread]
         public static void Main(string[] args)
         {
+            if (args.Length == 1 && args[0] == "--cards")
+            {
+                CardSession.Listen();
+                return;
+            }
+
             if (args.Length == 1 && args[0] == "--batch")
             {
                 BatchUnlock.Listen();

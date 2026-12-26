@@ -7,20 +7,26 @@ on:
     paths:
       - .github/workflows/publish-release.yml
   workflow_dispatch:
+    inputs:
+      validate_only:
+        description: Build and run tests without uploading or publishing
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: write
 
 concurrency:
-  group: publish-release-7.2.0
+  group: publish-release-7.3.0
   cancel-in-progress: false
 
 env:
-  RELEASE_VERSION: '7.2.0'
+  RELEASE_VERSION: '7.3.0'
 
 jobs:
   publish:
-    name: Build and publish 7.2.0
+    name: Windows x86 · SAM 7.3.0
     if: github.repository == 'Mil1n/SAM'
     runs-on: windows-2022
 
@@ -58,6 +64,7 @@ jobs:
         run: .\SAM.Tests\bin\x86\Release\net48\SAM.Tests.exe --ui
 
       - name: Package portable build
+        if: github.event_name == 'push' || github.event.inputs.validate_only == 'false'
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
@@ -94,37 +101,37 @@ jobs:
           $hash = (Get-FileHash -LiteralPath $archivePath -Algorithm SHA256).Hash.ToLowerInvariant()
           $releaseNotesPath = Join-Path $env:RUNNER_TEMP 'release-notes.md'
           $releaseNotes = @'
-          **[↓ Скачать для Windows · Download for Windows](https://github.com/Mil1n/SAM/releases/download/7.2.0/SteamAchievementManager-7.2.0.zip)**  ·  [Русская инструкция](https://github.com/Mil1n/SAM/blob/7.2.0/README.ru.md)  ·  [English guide](https://github.com/Mil1n/SAM/blob/7.2.0/README.md)
+          **[↓ Скачать для Windows · Download for Windows](https://github.com/Mil1n/SAM/releases/download/7.3.0/SteamAchievementManager-7.3.0.zip)**  ·  [Русская инструкция](https://github.com/Mil1n/SAM/blob/7.3.0/README.ru.md)  ·  [English guide](https://github.com/Mil1n/SAM/blob/7.3.0/README.md)
 
-          ## Что нового в 7.2.0
+          ## Что нового в 7.3.0
 
-          - **Открыть все** теперь рядом с кнопкой обновления в редакторе игры. Счётчик показывает число доступных правок. При поиске или фильтрации кнопка действует на видимые строки.
-          - **Бесплатно** показывает бесплатные игры и раздачи со скидкой 100%. Вставьте AppID или ссылку Steam и нажмите **+ Добавить игру**. Проверьте цену в своём регионе и подтвердите получение в магазине Steam.
-          - **Открыть всё во всех играх (Риск)** показывает список и запрашивает подтверждение. После запуска игры обрабатываются по очереди. Можно остановить очередь и скопировать отчёт.
+          - **Карточки** показывает игры с поддержкой коллекционных карточек. Страница значка поможет проверить оставшиеся выпадения.
+          - Запустите игру через Steam или выберите **Фоновый сеанс** на 30 минут, 1, 2 или 4 часа. Сеанс можно остановить вручную.
+          - Проверяйте количество обычных и металлических карточек в открытом инвентаре вручную или каждые три минуты.
 
           **Первый запуск** · Распакуйте весь ZIP в отдельную папку вне папки Steam, войдите в настольный клиент Steam и запустите `SAM.Picker.exe`. Нужны Windows с поддержкой x86 и .NET Framework 4.8.
 
           > [!WARNING]
-          > Массовое открытие игнорирует фильтры библиотеки и меняет данные текущего аккаунта. Защищённые достижения и счётчики статистики пропускаются. Остановка не отменяет отправленные изменения. Некоторые правки необратимы.
+          > Карточки выдаёт Steam. Выпадения не гарантированы. Фоновый сеанс может увеличить игровое время, повлиять на возврат средств и создать риск для аккаунта.
 
-          ## What's new in 7.2.0
+          ## What's new in 7.3.0
 
-          - **Unlock all** is next to Refresh in the game editor. The count shows eligible changes. Filtering limits the action to visible achievements.
-          - **Free games** lists free titles and 100% discounts. Paste a Steam Store link or AppID to pin a promotion. Check the regional price and claim the license in Steam Store.
-          - **Unlock across all games (Warning)** previews the queue and requires confirmation. You can stop the queue and copy a per-game report.
+          - **Cards** highlights games that support Steam Trading Cards. Open a game badge to check your remaining drops.
+          - Play via Steam or start a **timed background session** for 30 minutes or 1, 2 or 4 hours. You can stop the session at any time.
+          - Check regular and foil cards in your public Steam inventory manually or every three minutes.
 
           **Quick start** · Extract the entire ZIP outside Steam, sign in to the desktop client and run `SAM.Picker.exe`. Requires Windows with x86 support and .NET Framework 4.8.
 
           > [!WARNING]
-          > Library-wide unlocks ignore library filters and affect the signed-in Steam account. Protected achievements and statistics are skipped. Stopping cannot undo submitted changes. Some changes may be irreversible.
+          > Steam controls card drops. Drops are not guaranteed. Background sessions can add playtime, affect refunds and put your account at risk.
 
           ## Проверка сборки · Build verification
 
-          GitHub Actions built this unsigned Windows package from [`{COMMIT_SHORT}`](https://github.com/Mil1n/SAM/commit/{COMMIT}). Tests use simulated Steam responses. Live Steam integration and regional offers still need verification.
+          GitHub Actions built this unsigned Windows package from [`{COMMIT_SHORT}`](https://github.com/Mil1n/SAM/commit/{COMMIT}). Tests use simulated Steam responses. Live Steam card drops still need verification.
 
           **SHA-256** · `{SHA256}`
 
-          [Changes since 7.1.0](https://github.com/Mil1n/SAM/compare/7.1.0...7.2.0) · Modified from [gibbed/SteamAchievementManager 7.0.41](https://github.com/gibbed/SteamAchievementManager/tree/de8b71048a0cee3c3e97cd8535e0f55ca86513e4) · [zlib license](https://github.com/Mil1n/SAM/blob/7.2.0/LICENSE.txt) · Independent of Valve Corporation.
+          [Changes since 7.2.0](https://github.com/Mil1n/SAM/compare/7.2.0...7.3.0) · Modified from [gibbed/SteamAchievementManager 7.0.41](https://github.com/gibbed/SteamAchievementManager/tree/de8b71048a0cee3c3e97cd8535e0f55ca86513e4) · [zlib license](https://github.com/Mil1n/SAM/blob/7.3.0/LICENSE.txt) · Independent of Valve Corporation.
           '@
 
           $releaseNotes = $releaseNotes.Trim().Replace('{COMMIT}', $env:GITHUB_SHA)
@@ -140,6 +147,7 @@ jobs:
           Write-Host "SHA-256: $hash"
 
       - name: Upload workflow artifact
+        if: github.event_name == 'push' || github.event.inputs.validate_only == 'false'
         uses: actions/upload-artifact@v4
         with:
           name: SteamAchievementManager-${{ env.RELEASE_VERSION }}
@@ -147,6 +155,7 @@ jobs:
           if-no-files-found: error
 
       - name: Create GitHub Release
+        if: github.event_name == 'push' || github.event.inputs.validate_only == 'false'
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
