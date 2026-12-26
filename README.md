@@ -8,8 +8,8 @@
 
 <p align="center">
   <a href="README.ru.md"><strong>По-русски</strong></a> &nbsp;·&nbsp;
-  <a href="https://github.com/Mil1n/SAM/releases/download/7.2.0/SteamAchievementManager-7.2.0.zip"><strong>↓ Download 7.2.0 · ZIP</strong></a> &nbsp;·&nbsp;
-  <a href="https://github.com/Mil1n/SAM/releases/tag/7.2.0">Release and SHA-256</a> &nbsp;·&nbsp;
+  <a href="https://github.com/Mil1n/Steam-Achievement-Manager/releases/download/7.2.0/SteamAchievementManager-7.2.0.zip"><strong>↓ Download 7.2.0 · ZIP</strong></a> &nbsp;·&nbsp;
+  <a href="https://github.com/Mil1n/Steam-Achievement-Manager/releases/tag/7.2.0">Release and SHA-256</a> &nbsp;·&nbsp;
   <a href="#quick-start">Quick start</a> &nbsp;·&nbsp;
   <a href="#steam-trading-cards">Cards</a> &nbsp;·&nbsp;
   <a href="#free-games-and-giveaways">Giveaways</a> &nbsp;·&nbsp;
@@ -42,7 +42,7 @@
 
 ## Quick start
 
-1. **Get the app.** Download the [Windows ZIP](https://github.com/Mil1n/SAM/releases/download/7.2.0/SteamAchievementManager-7.2.0.zip) or [build the solution](#build). Extract the entire package into its own folder outside the Steam installation. Keep the two executables, both configuration files and `SAM.API.dll` together.
+1. **Get the app.** Download the [Windows ZIP](https://github.com/Mil1n/Steam-Achievement-Manager/releases/download/7.2.0/SteamAchievementManager-7.2.0.zip) or [build the solution](#build). Extract the entire package into its own folder outside the Steam installation. Keep the two executables, both configuration files and `SAM.API.dll` together.
 2. **Check the account.** Start the Steam desktop client and sign in. Launch **`SAM.Picker.exe`**. SAM uses the current Steam session without asking for your password.
 3. **Choose a game.** Search by title, click a card, or type the numeric AppID and press **Enter**. In a Steam store URL such as `/app/440/`, the AppID is `440`.
 4. **Explore.** Star a game to keep it in Favorites. Use the theme and language buttons in the library before opening a game. Steam supplies the language of achievement descriptions.
@@ -220,7 +220,7 @@ The tests use temporary settings and simulated Steam responses. They cover schem
 
 ## Contributing
 
-[Report an issue](https://github.com/Mil1n/SAM/issues) with your Windows version, SAM version, AppID, steps to reproduce and the exact message. Keep credentials, account identifiers and session tokens private. For a pull request, run the Release x86 tests and leave generated outputs out of the commit.
+[Report an issue](https://github.com/Mil1n/Steam-Achievement-Manager/issues) with your Windows version, SAM version, AppID, steps to reproduce and the exact message. Keep credentials, account identifiers and session tokens private. For a pull request, run the Release x86 tests and leave generated outputs out of the commit.
 
 ### Ideas for future work
 

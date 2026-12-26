@@ -27,7 +27,7 @@ env:
 jobs:
   publish:
     name: Windows x86 · SAM 7.3.0
-    if: github.repository == 'Mil1n/SAM'
+    if: github.repository_id == '1250538183'
     runs-on: windows-2022
 
     steps:
@@ -56,7 +56,7 @@ jobs:
           /p:AssemblyVersion=${{ env.RELEASE_VERSION }}.0
           /p:FileVersion=${{ env.RELEASE_VERSION }}.0
           /p:InformationalVersion=${{ env.RELEASE_VERSION }}
-          /p:RepositoryUrl=https://github.com/Mil1n/SAM
+          /p:RepositoryUrl=https://github.com/Mil1n/Steam-Achievement-Manager
 
       - name: Test Release x86 without Steam
         shell: pwsh
@@ -101,7 +101,7 @@ jobs:
           $hash = (Get-FileHash -LiteralPath $archivePath -Algorithm SHA256).Hash.ToLowerInvariant()
           $releaseNotesPath = Join-Path $env:RUNNER_TEMP 'release-notes.md'
           $releaseNotes = @'
-          **[↓ Скачать для Windows · Download for Windows](https://github.com/Mil1n/SAM/releases/download/7.3.0/SteamAchievementManager-7.3.0.zip)**  ·  [Русская инструкция](https://github.com/Mil1n/SAM/blob/7.3.0/README.ru.md)  ·  [English guide](https://github.com/Mil1n/SAM/blob/7.3.0/README.md)
+          **[↓ Скачать для Windows · Download for Windows](https://github.com/Mil1n/Steam-Achievement-Manager/releases/download/7.3.0/SteamAchievementManager-7.3.0.zip)**  ·  [Русская инструкция](https://github.com/Mil1n/Steam-Achievement-Manager/blob/7.3.0/README.ru.md)  ·  [English guide](https://github.com/Mil1n/Steam-Achievement-Manager/blob/7.3.0/README.md)
 
           ## Что нового в 7.3.0
 
@@ -127,11 +127,11 @@ jobs:
 
           ## Проверка сборки · Build verification
 
-          GitHub Actions built this unsigned Windows package from [`{COMMIT_SHORT}`](https://github.com/Mil1n/SAM/commit/{COMMIT}). Tests use simulated Steam responses. Live Steam card drops still need verification.
+          GitHub Actions built this unsigned Windows package from [`{COMMIT_SHORT}`](https://github.com/Mil1n/Steam-Achievement-Manager/commit/{COMMIT}). Tests use simulated Steam responses. Live Steam card drops still need verification.
 
           **SHA-256** · `{SHA256}`
 
-          [Changes since 7.2.0](https://github.com/Mil1n/SAM/compare/7.2.0...7.3.0) · Modified from [gibbed/SteamAchievementManager 7.0.41](https://github.com/gibbed/SteamAchievementManager/tree/de8b71048a0cee3c3e97cd8535e0f55ca86513e4) · [zlib license](https://github.com/Mil1n/SAM/blob/7.3.0/LICENSE.txt) · Independent of Valve Corporation.
+          [Changes since 7.2.0](https://github.com/Mil1n/Steam-Achievement-Manager/compare/7.2.0...7.3.0) · Modified from [gibbed/SteamAchievementManager 7.0.41](https://github.com/gibbed/SteamAchievementManager/tree/de8b71048a0cee3c3e97cd8535e0f55ca86513e4) · [zlib license](https://github.com/Mil1n/Steam-Achievement-Manager/blob/7.3.0/LICENSE.txt) · Independent of Valve Corporation.
           '@
 
           $releaseNotes = $releaseNotes.Trim().Replace('{COMMIT}', $env:GITHUB_SHA)
